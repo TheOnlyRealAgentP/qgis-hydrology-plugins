@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 DATA = HERE / 'data'
 FT = 1 / 0.3048
 FONT = 'Open Sans'
+AREAS = {('amenity', 'parking'): 'parking', ('landuse', 'grass'): 'lawn', ('leisure', 'garden'): 'lawn', ('leisure', 'pitch'): 'field', ('leisure', 'track'): 'field', ('natural', 'wood'): 'wood'}
 
 
 def osm(path, out, epsg):
@@ -24,16 +25,16 @@ def osm(path, out, epsg):
     t = osr.CoordinateTransformation(ll, to)
     Path(out).unlink(missing_ok=True)
     ds = ogr.GetDriverByName('GPKG').CreateDataSource(str(out)); layers = {}
-    for name, kind in (('roads', ogr.wkbLineString), ('buildings', ogr.wkbPolygon), ('rivers', ogr.wkbLineString), ('water', ogr.wkbPolygon), ('places', ogr.wkbPoint), ('parks', ogr.wkbPolygon), ('rails', ogr.wkbLineString)):
+    for name, kind in (('roads', ogr.wkbLineString), ('buildings', ogr.wkbPolygon), ('rivers', ogr.wkbLineString), ('water', ogr.wkbPolygon), ('places', ogr.wkbPoint), ('parks', ogr.wkbPolygon), ('rails', ogr.wkbLineString), ('areas', ogr.wkbPolygon)):
         layers[name] = ds.CreateLayer(name, to, kind)
-        for f in ('class', 'name', 'ref', 'ele'):
+        for f in ('class', 'name', 'ref', 'ele', 'short'):
             layers[name].CreateField(ogr.FieldDefn(f, ogr.OFTString))
     for e in json.load(open(path))['elements']:
         tag = e.get('tags', {})
-        if e['type'] == 'relation':                                        # a lake too big for one way: join its outer edges
-            edges = ogr.Geometry(ogr.wkbGeometryCollection)
+        if e['type'] == 'relation':                                        # a lake too big for one way, or a building with a courtyard: join the edges
+            edges = ogr.Geometry(ogr.wkbGeometryCollection); house = 'building' in tag
             for m in e.get('members', []):
-                if m.get('role') == 'outer' and m.get('geometry'):
+                if (m.get('role') == 'outer' or house) and m.get('geometry'):
                     l = ogr.Geometry(ogr.wkbLineString)
                     for p in m['geometry']:
                         l.AddPoint_2D(p['lon'], p['lat'])
@@ -42,7 +43,7 @@ def osm(path, out, epsg):
                 g = ogr.BuildPolygonFromEdges(edges, 1, 1)
             except RuntimeError:
                 continue
-            where, cls = 'water', 'water'
+            where, cls = ('buildings', tag['building']) if house else ('water', 'water')
         elif e['type'] == 'node':
             where, cls = 'places', tag.get('place') or tag.get('natural') or tag.get('amenity') or tag.get('tourism'); g = ogr.Geometry(ogr.wkbPoint); g.AddPoint_2D(e['lon'], e['lat'])
         else:
@@ -50,18 +51,19 @@ def osm(path, out, epsg):
             closed = len(pts) > 3 and pts[0] == pts[-1]
             where, cls = (('buildings', tag['building']) if 'building' in tag and closed else ('roads', tag['highway']) if 'highway' in tag else
                           ('water', 'water') if tag.get('natural') == 'water' and closed else ('rivers', tag['waterway']) if 'waterway' in tag else
-                          ('parks', 'park') if tag.get('leisure') == 'park' and closed else ('rails', 'rail') if 'railway' in tag else (None, None))
+                          ('parks', 'park') if tag.get('leisure') == 'park' and closed else ('rails', 'rail') if 'railway' in tag else
+                          ('areas', AREAS[k]) if closed and (k := next((k for k in AREAS if tag.get(k[0]) == k[1]), None)) else (None, None))
             if not where or len(pts) < 2:
                 continue
-            line = ogr.Geometry(ogr.wkbLinearRing if where in ('buildings', 'water', 'parks') else ogr.wkbLineString)
+            line = ogr.Geometry(ogr.wkbLinearRing if where in ('buildings', 'water', 'parks', 'areas') else ogr.wkbLineString)
             for p in pts:
                 line.AddPoint_2D(*p)
             g = line
-            if where in ('buildings', 'water', 'parks'):
+            if where in ('buildings', 'water', 'parks', 'areas'):
                 g = ogr.Geometry(ogr.wkbPolygon); g.AddGeometry(line)
         if not cls:
             continue
-        g.Transform(t); f = ogr.Feature(layers[where].GetLayerDefn()); f['class'], f['name'], f['ref'], f['ele'] = cls, tag.get('name'), tag.get('ref'), tag.get('ele'); f.SetGeometry(g); layers[where].CreateFeature(f)
+        g.Transform(t); f = ogr.Feature(layers[where].GetLayerDefn()); f['class'], f['name'], f['ref'], f['ele'], f['short'] = cls, tag.get('name'), tag.get('ref'), tag.get('ele'), tag.get('short_name'); f.SetGeometry(g); layers[where].CreateFeature(f)
     f = g = layers = ds = None
 
 

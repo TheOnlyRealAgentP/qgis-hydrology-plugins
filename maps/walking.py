@@ -11,7 +11,7 @@ WALK = {'footway', 'pedestrian', 'steps', 'path', 'cycleway', 'service', 'reside
 TIMES = [(5, '#4a1259', 0.62), (10, '#8f3a96', 0.5), (15, '#c67fc2', 0.4), (20, '#dcb9da', 0.34)]
 
 
-def walk(src, out, epsg):
+def walk(src, out, epsg, center=CAPITOL, times=TIMES):
     """Shortest walking time to every point of the network (Dijkstra), as lines with the time in minutes."""
     to, ll = osr.SpatialReference(), osr.SpatialReference(); to.ImportFromEPSG(epsg); ll.ImportFromEPSG(4326)
     for s in (to, ll):
@@ -28,7 +28,7 @@ def walk(src, out, epsg):
     for w in ways:
         for a, b in zip(w, w[1:]):
             d = float(np.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1])); near[a].append((b, d)); near[b].append((a, d))
-    c = t.TransformPoint(*CAPITOL)[:2]; best = {}; heap = []
+    c = t.TransformPoint(*center)[:2]; best = {}; heap = []
     for p, q in at.items():                                                 # every door of the building: start from all points of the square's inner walks
         d = float(np.hypot(q[0] - c[0], q[1] - c[1]))
         if d < 75:
@@ -42,7 +42,7 @@ def walk(src, out, epsg):
             if n not in best:
                 heapq.heappush(heap, (d + l, n))
     ds = ogr.GetDriverByName('GPKG').Open(str(out), 1); l = ds.CreateLayer('walk', to, ogr.wkbLineString); l.CreateField(ogr.FieldDefn('minutes', ogr.OFTInteger)); l.StartTransaction()
-    group = lambda a, b: next((m for m, *_ in TIMES if max(best.get(a, 1e9), best.get(b, 1e9)) / SPEED / 60 <= m), None)
+    group = lambda a, b: next((m for m, *_ in times if max(best.get(a, 1e9), best.get(b, 1e9)) / SPEED / 60 <= m), None)
     for w in ways:
         run, now = [], None
         for a, b in [*zip(w, w[1:]), (None, None)]:

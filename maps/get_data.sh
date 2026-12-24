@@ -30,4 +30,14 @@ get population.csv https://www2.census.gov/programs-surveys/popest/datasets/2020
 get atlas14.zip https://hdsc.nws.noaa.gov/pub/hdsc/data/mw/mw100yr24ha.zip
 # LC-1 land cover
 get landcover.tif 'https://www.mrlc.gov/geoserver/mrlc_download/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=mrlc_download__NLCD_2021_Land_Cover_L48&subset=X(260000,330000)&subset=Y(2210000,2265000)&format=image/geotiff'
-
+# BY-1 and BY-2 the BYU campus, BY-3 Provo and its mountains
+HOUSES='way[building];rel[building];way[waterway];way[natural=water];rel[natural=water]'
+[ -s byu.json ] || osm byu.json 40.240,-111.662,40.262,-111.636 "way[highway];$HOUSES;way[leisure];way[amenity=parking];way[landuse=grass];way[natural=wood]"
+[ -s provo.json ] || osm provo.json 40.196,-111.670,40.276,-111.538 "way[highway];$HOUSES;node[natural=peak]"
+# UT-3 the whole state: highways, parks, lakes and rivers
+get roads_utah.zip https://www2.census.gov/geo/tiger/TIGER2024/PRISECROADS/tl_2024_49_prisecroads.zip
+for n in lakes lakes_north_america rivers_lake_centerlines rivers_north_america; do get ne_$n.zip https://naciscdn.org/naturalearth/10m/physical/ne_10m_$n.zip; done
+get parks.json "https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/NPS_Land_Resources_Division_Boundary_and_Tract_Data_Service/FeatureServer/2/query?where=STATE%3D%27UT%27+OR+UNIT_CODE+IN+%28%27GLCA%27%2C%27DINO%27%29&outFields=UNIT_CODE,UNIT_NAME,UNIT_TYPE&outSR=4326&maxAllowableOffset=0.0008&f=geojson"
+# UT-5 design rainfall, UT-6 land cover of Utah Valley
+get atlas14_sw.zip https://hdsc.nws.noaa.gov/pub/hdsc/data/sw/sw100yr24ha.zip
+get landcover_utah.tif 'https://www.mrlc.gov/geoserver/mrlc_download/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=mrlc_download__NLCD_2021_Land_Cover_L48&subset=X(-1365000,-1275000)&subset=Y(1980000,2070000)&format=image/geotiff'

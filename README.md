@@ -91,7 +91,7 @@ The panel is filled from both ends, and `.spare` says how many millimeters are l
 
 ## Sheets made with it
 
-Each one is drawn by a script in `maps/` from open data. `maps/get_data.sh` fetches it. The seal space is left blank: these are examples, not sealed engineering work.
+Each one is drawn by a script in `maps/` from open data. `maps/get_data.sh` fetches it, `maps/get_terrain.sh` the terrain for the Utah sheets. The seal space is left blank: these are examples, not sealed engineering work.
 
 | | |
 |---|---|
@@ -100,7 +100,17 @@ Each one is drawn by a script in `maps/` from open data. `maps/get_data.sh` fetc
 | ![Earthquakes and faults, Utah](docs/images/EQ-1-earthquakes.jpg)<br>**EQ-1** Earthquakes and faults, Utah ([script](maps/quakes.py)) | ![Walking time from the Wisconsin State Capitol, Madison](docs/images/CS-1-walking-time.jpg)<br>**CS-1** Walking time from the Wisconsin State Capitol, Madison ([script](maps/walking.py)) |
 | ![Population change by county, 2020 to 2024](docs/images/PO-1-population-change.jpg)<br>**PO-1** Population change by county, 2020 to 2024 ([script](maps/population.py)) | ![Land cover, northeast Iowa](docs/images/LC-1-land-cover.jpg)<br>**LC-1** Land cover, northeast Iowa ([script](maps/landcover.py)) |
 
-`maps/pack.sh` puts the projects and their data in one folder (79 MB). They open in QGIS 3.44 and 4: QGIS 4 stores a project's settings in a way QGIS 3 can't read and would lose the coordinate system, so `save()` in [maps/common.py](maps/common.py) writes them the older way, which both know.
+### Utah and BYU
+
+| | |
+| --- | --- |
+| ![Campus map, Brigham Young University](docs/images/BY-1-BYU-campus.jpg)<br>**BY-1** Campus map, Brigham Young University ([script](maps/byu.py)) | ![Ten minutes on foot from the BYU library](docs/images/BY-2-BYU-ten-minutes.jpg)<br>**BY-2** Ten minutes on foot from the BYU library ([script](maps/byu.py)) |
+| ![Y Mountain and Rock Canyon, Provo](docs/images/BY-3-Y-Mountain.jpg)<br>**BY-3** Y Mountain and Rock Canyon, Provo ([script](maps/mountain.py)) | ![Population change in Utah, 2020 to 2024](docs/images/UT-1-utah-population-change.jpg)<br>**UT-1** Population change in Utah, 2020 to 2024 ([script](maps/utah.py)) |
+| ![Wasatch Front earthquakes and faults](docs/images/UT-2-wasatch-front.jpg)<br>**UT-2** Wasatch Front earthquakes and faults ([script](maps/utah.py)) | ![Utah: terrain, highways and national parks](docs/images/UT-3-utah.jpg)<br>**UT-3** Utah: terrain, highways and national parks ([script](maps/state.py)) |
+| ![Zion Canyon trails](docs/images/UT-4-zion-canyon.jpg)<br>**UT-4** Zion Canyon trails ([script](maps/mountain.py)) | ![Design rainfall, 100-year 24-hour storm, Utah](docs/images/UT-5-utah-design-rainfall.jpg)<br>**UT-5** Design rainfall, 100-year 24-hour storm, Utah ([script](maps/state.py)) |
+| ![Land cover of Utah Valley](docs/images/UT-6-utah-valley-land-cover.jpg)<br>**UT-6** Land cover of Utah Valley ([script](maps/state.py)) |  |
+
+`maps/pack.sh` puts the projects and their data in one folder (183 MB). They open in QGIS 3.44 and 4: QGIS 4 stores a project's settings in a way QGIS 3 can't read and would lose the coordinate system, so `save()` in [maps/common.py](maps/common.py) writes them the older way, which both know.
 
 ## Checked against
 
