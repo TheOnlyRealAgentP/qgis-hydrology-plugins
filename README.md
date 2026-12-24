@@ -1,0 +1,118 @@
+# Hydrology plugins for QGIS
+
+Three plugins for flood maps, river beds and finished map sheets. They run in desktop QGIS 3.40 to 4.x and on Android tablets in qTabGIS. The heavy work is done in Rust, with a numpy version for devices that have no build of it.
+
+By Harrison Stewart. AGPL-3.0-or-later.
+
+| Plugin | What it does |
+|---|---|
+| **HAND Flood Modeler** | Elevation raster → streams, catchments, height above nearest drainage, rating curves → flood depth. Also reads NOAA's HAND data and FIMserv flow files. |
+| **Bathymetry** | Soundings → river bed, estimated channels, storage tables, survey change, cross sections with Manning flow. |
+| **Engineering Map Sheet** | The map on screen → a finished sheet with title block, legend, scale, notes and revision table. |
+
+![HAND Flood Modeler: the flood follows the slider, and a tapped reach shows its rating curve](docs/images/hand-flood-modeler.png)
+
+![Bathymetry: a section through Monterey Canyon with its water level and rating curve](docs/images/bathymetry-section.png)
+
+## Install
+
+```sh
+scripts/build.sh            # Rust engine for this computer and for Android
+python3 scripts/pack.py     # dist/hand_modeler.zip, dist/bathymetry.zip, dist/map_sheet.zip
+```
+
+In QGIS: **Plugins → Manage and Install Plugins → Install from ZIP**. The panels appear under **Plugins → Hydrology**, the tools in the Processing toolbox.
+
+## How it works
+
+```
+core/      Rust: flow directions, drainage area, reaches, HAND, river coordinates, interpolation
+hydro/     shared Python: core.py (engine), raster.py (GDAL), stats.py, chart.py (Qt charts), style.py, panel.py, algs.py
+plugins/   one folder per plugin; each links to hydro/, and pack.py copies it in
+maps/      scripts that draw the sheets below from open data
+tests/     checks with known answers, plus runs inside a real QGIS
+```
+
+### A flood from one elevation raster
+
+Water has to get out of every hollow before anything else makes sense. Priority-Flood (Barnes et al. 2014) works inward from the edge, always from the lowest open cell. The whole chain, from terrain to rating curves, takes about two seconds for 3.9 million cells:
+
+```rust
+while let Some(c) = pit.pop_front().or_else(|| open.pop().map(|Reverse((_, _, c))| c)) {
+    for d in 0..8 {
+        let Some(m) = s.next(c, d) else { continue };
+        if seen[m] { continue; }
+        seen[m] = true;
+        dir[m] = ((d + 4) % 8) as u8;          // water at m runs back to c
+        if dem[m] <= filled[c] { filled[m] = filled[c]; pit.push_back(m); }
+        else { open.push(Reverse((key(dem[m]), n, m))); n += 1; }
+    }
+}
+```
+
+Each cell then follows its flow direction to the first stream cell. The height between them is HAND. A flood is one subtraction:
+
+```python
+d = table[np.maximum(catch, 0)] - height       # the stage of each cell's reach, less its height above it
+return np.where(d > 0, d, np.nan)
+```
+
+The panel's slider doesn't even do that. It recolors the HAND layer, so the water moves as fast as the map can draw.
+
+### From stage to flow
+
+A synthetic rating curve (Zheng et al. 2018) treats the catchment of a reach as one long channel, and Manning's equation does the rest:
+
+```python
+area, around = volume / length, bed / length
+flow = area * (area / around) ** (2 / 3) * np.sqrt(slope) / n
+```
+
+### A bed that follows the river
+
+Plain interpolation joins soundings straight across a bend. Here every point is first given river coordinates, along the center line and across from it, and distances along the river count for less:
+
+```python
+(px, py), (qx, qy) = core.channel_coords(x, y, lx, ly), core.channel_coords(qx, qy, lx, ly)
+out[rows, cols] = core.idw(px / stretch, py, z, qx / stretch, qy, near, power)
+```
+
+The tool leaves out every tenth sounding, predicts it from the rest, and reports the error.
+
+### One call for a whole sheet
+
+```python
+Builder(project, Sheet(title='Topographic Map', subtitle='Mount St. Helens, Skamania County, Washington',
+                       author='Harrison Stewart', number='TP-1', legend=[...], notes=[...],
+                       section=(land, line, "A–A'", 'ft')), extent, scale=48000).export('TP-1.pdf', 300)
+```
+
+The panel is filled from both ends, and `.spare` says how many millimeters are left. The result is an ordinary print layout, so everything on it can still be changed.
+
+## Sheets made with it
+
+Each one is drawn by a script in `maps/` from open data. `maps/get_data.sh` fetches it. The seal space is left blank: these are examples, not sealed engineering work.
+
+![Flood depth, Kickapoo River at Gays Mills, Wisconsin](docs/images/FL-1-flood-depth.jpg)
+![Topography, Mount St. Helens, Washington](docs/images/TP-1-topographic.jpg)
+![Bathymetry, Monterey Canyon, California](docs/images/BA-1-bathymetric.jpg)
+
+## Checked against
+
+```
+$ python tests/test_core.py     Rust and numpy give the same answer; a V-shaped valley gives the height worked out by hand
+$ python tests/test_hand.py     floods one NOAA reach to 3.048 m: 3,115 wet cells, exactly what NOAA's own table counts
+$ python tests/test_bathy.py    sections, storage of a cone, survey change, a river that turns back on itself
+$ python tests/test_stats.py    Log-Pearson III against scipy
+$ tests/run-in-qgis.sh OUT      every tool and panel inside QGIS
+```
+
+## Limits
+
+- HAND floods each reach on its own. It knows nothing of levees, bridges, culverts or backwater.
+- Estimated channels use regional averages (Bieger et al. 2015). They are a stand-in where no survey exists.
+- Manning flow assumes steady, uniform flow. Not for design or permits without an engineer's review.
+
+## Credits
+
+Barnes, Lehman and Mulla (2014), Priority-Flood. Nobre et al. (2011), HAND. Zheng et al. (2018), synthetic rating curves. Bieger et al. (2015), bankfull equations. HAND data: NOAA Office of Water Prediction. Terrain: USGS 3D Elevation Program and NOAA NCEI. Roads, rivers and buildings: © OpenStreetMap contributors. State outlines: Natural Earth.

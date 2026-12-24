@@ -1,0 +1,14 @@
+[general]
+name=Engineering Map Sheet
+version=0.1.0
+qgisMinimumVersion=3.40
+qgisMaximumVersion=4.99
+supportsQt6=True
+author=Harrison Stewart
+email=noreply@github.com
+description=Turns the map on screen into a finished engineering sheet with one button
+about=Lays out a full sheet from the current view: border and coordinate ticks, legend, north arrow, scale bars at a standard engineering scale, notes, coordinate system, sources, revision table, title block, and a blank space for a seal. The result is an ordinary QGIS print layout, so everything can still be changed.
+category=Layout
+tags=layout,map sheet,title block,engineering,print,PDF,template
+icon=icon.svg
+experimental=False

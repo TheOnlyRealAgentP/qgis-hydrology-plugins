@@ -1,0 +1,15 @@
+[general]
+name=Bathymetry
+version=0.1.0
+qgisMinimumVersion=3.40
+qgisMaximumVersion=4.99
+supportsQt6=True
+author=Harrison Stewart
+email=noreply@github.com
+description=River and lake beds from soundings, estimated channels, storage curves, survey change and cross sections
+about=Turns sonar or survey points into a bed surface that follows the bends of the river, cuts an estimated channel into terrain where there is no survey, works out storage for every water level, compares two surveys, and draws cross sections with area, hydraulic radius and Manning flow. Bankfull size from Bieger et al. (2015).
+category=Raster
+tags=hydrology,bathymetry,soundings,river,reservoir,cross section,Manning,storage,sediment
+icon=icon.svg
+hasProcessingProvider=yes
+experimental=False

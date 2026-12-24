@@ -1,0 +1,32 @@
+"""Runs inside QGIS (qgis --code): loads the plugins, runs every tool on real data and exercises the panels."""
+import os, sys, traceback
+from pathlib import Path
+from qgis.core import QgsApplication, QgsProject, QgsRasterLayer, QgsVectorLayer
+from qgis.PyQt.QtCore import QTimer
+from qgis.utils import iface
+
+ROOT = Path(os.environ['HYDRO_ROOT']); OUT = Path(os.environ['HYDRO_OUT']); OUT.mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, str(ROOT))
+log = open(OUT / 'log.txt', 'w', buffering=1)
+import faulthandler; faulthandler.enable(open(OUT / "crash.txt", "w"))
+
+
+def say(*a): print(*a, file=log)
+
+
+def grab(name): iface.mainWindow().grab().save(str(OUT / f'{name}.png')); say('picture', name)
+
+
+def main():
+    import importlib, processing
+    steps = importlib.import_module('tests.' + os.environ.get('HYDRO_STEPS', 'steps'))
+    try:
+        steps.run(iface, processing, ROOT, OUT, say, grab)
+        say('ALL OK')
+    except Exception:
+        say(traceback.format_exc()); grab('failed')
+    if not os.environ.get('HYDRO_STAY'):
+        QgsProject.instance().setDirty(False); QTimer.singleShot(500, lambda: os._exit(0))
+
+
+QTimer.singleShot(4000, main)
