@@ -93,9 +93,14 @@ The panel is filled from both ends, and `.spare` says how many millimeters are l
 
 Each one is drawn by a script in `maps/` from open data. `maps/get_data.sh` fetches it. The seal space is left blank: these are examples, not sealed engineering work.
 
-![Flood depth, Kickapoo River at Gays Mills, Wisconsin](docs/images/FL-1-flood-depth.jpg)
-![Topography, Mount St. Helens, Washington](docs/images/TP-1-topographic.jpg)
-![Bathymetry, Monterey Canyon, California](docs/images/BA-1-bathymetric.jpg)
+| | |
+|---|---|
+| ![Flood depth, Kickapoo River at Gays Mills, Wisconsin](docs/images/FL-1-flood-depth.jpg)<br>**FL-1** Flood depth, Kickapoo River at Gays Mills, Wisconsin ([script](maps/flood.py)) | ![Topography, Mount St. Helens, Washington](docs/images/TP-1-topographic.jpg)<br>**TP-1** Topography, Mount St. Helens, Washington ([script](maps/topo.py)) |
+| ![Bathymetry, Monterey Canyon, California](docs/images/BA-1-bathymetric.jpg)<br>**BA-1** Bathymetry, Monterey Canyon, California ([script](maps/bathy.py)) | ![Design rainfall, 100-year 24-hour storm, Wisconsin](docs/images/RF-1-design-rainfall.jpg)<br>**RF-1** Design rainfall, 100-year 24-hour storm, Wisconsin ([script](maps/rainfall.py)) |
+| ![Earthquakes and faults, Utah](docs/images/EQ-1-earthquakes.jpg)<br>**EQ-1** Earthquakes and faults, Utah ([script](maps/quakes.py)) | ![Walking time from the Wisconsin State Capitol, Madison](docs/images/CS-1-walking-time.jpg)<br>**CS-1** Walking time from the Wisconsin State Capitol, Madison ([script](maps/walking.py)) |
+| ![Population change by county, 2020 to 2024](docs/images/PO-1-population-change.jpg)<br>**PO-1** Population change by county, 2020 to 2024 ([script](maps/population.py)) | ![Land cover, northeast Iowa](docs/images/LC-1-land-cover.jpg)<br>**LC-1** Land cover, northeast Iowa ([script](maps/landcover.py)) |
+
+`maps/pack.sh` puts the projects and their data in one folder (79 MB). They open in QGIS 3.44 and 4: QGIS 4 stores a project's settings in a way QGIS 3 can't read and would lose the coordinate system, so `save()` in [maps/common.py](maps/common.py) writes them the older way, which both know.
 
 ## Checked against
 
@@ -115,4 +120,4 @@ $ tests/run-in-qgis.sh OUT      every tool and panel inside QGIS
 
 ## Credits
 
-Barnes, Lehman and Mulla (2014), Priority-Flood. Nobre et al. (2011), HAND. Zheng et al. (2018), synthetic rating curves. Bieger et al. (2015), bankfull equations. HAND data: NOAA Office of Water Prediction. Terrain: USGS 3D Elevation Program and NOAA NCEI. Roads, rivers and buildings: © OpenStreetMap contributors. State outlines: Natural Earth.
+Barnes, Lehman and Mulla (2014), Priority-Flood. Nobre et al. (2011), HAND. Zheng et al. (2018), synthetic rating curves. Bieger et al. (2015), bankfull equations. HAND data: NOAA Office of Water Prediction. Terrain: USGS 3D Elevation Program and NOAA NCEI. Roads, rivers and buildings: © OpenStreetMap contributors. State outlines: Natural Earth. Design rainfall: NOAA Atlas 14. Earthquakes and faults: USGS earthquake catalog and Quaternary Fault and Fold Database. Counties and population: U.S. Census Bureau. Land cover: National Land Cover Database, USGS and MRLC. Tool icons: QGIS.

@@ -55,7 +55,7 @@ class Builder:
         self.right = self.w - self.m; self.x = self.right - self.side
         self.map = self._map(extent, scale, layers)
         self._panel()
-        self.box(self.m, self.m, self.w - 2 * self.m, self.h - 2 * self.m, 0.7)
+        self.box(self.m, self.m, self.w - 2 * self.m, self.h - 2 * self.m, 0.7).setLocked(True)      # taps go through the border to the map
 
     # --- small parts ----------------------------------------------------------------------------------------
     def put(self, item, x, y, w, h):
@@ -145,12 +145,12 @@ class Builder:
         return QgsLayoutMeasurement(v)
 
     def _scale_and_north(self, m):
-        k = self.k; w, h = 82 * k, 19 * k; x, y = self.m + 6 * k, self.h - self.m - 7 * k - h
+        k = self.k; w, h = 82 * k, (19 if self.feet else 15) * k; x, y = self.m + 6 * k, self.h - self.m - 7 * k - h
         self.box(x, y, w, h, 0.2, '#ffffff')
         n = QgsLayoutItemPicture(self.layout)
         import base64
         n.setPicturePath('base64:' + base64.b64encode(NORTH.encode()).decode()); n.setLinkedMap(m)
-        self.put(n, x + 2.5 * k, y + 2 * k, 10 * k, 15 * k); n.setNorthMode(QgsLayoutItemPicture.NorthMode.GridNorth)
+        self.put(n, x + 2.5 * k, y + 2 * k, 10 * k, h - 4 * k); n.setNorthMode(QgsLayoutItemPicture.NorthMode.GridNorth)
         for i, (unit, name, size) in enumerate(((Qgis.DistanceUnit.Feet, 'ft', 1.0), (Qgis.DistanceUnit.Meters, 'm', 1.0)) if self.feet else ((Qgis.DistanceUnit.Meters, 'm', 1.0),)):
             long = 50 * k * m.scale() / 1000 / (0.3048 if name == 'ft' else 1)
             if long > (8000 if name == 'ft' else 3000):
@@ -161,7 +161,9 @@ class Builder:
             b.setNumberOfSegments(4); b.setNumberOfSegmentsLeft(0); b.setUnitsPerSegment(seg); b.setHeight(1.3 * k); b.setLabelBarSpace(0.7 * k); b.setBoxContentSpace(0)
             b.setTextFormat(self.style(5.6)); b.setLineSymbol(QgsLineSymbol.createSimple({'color': INK, 'width': '0.2'}))
             self.put(b, x + 16 * k, y + 2 * k + i * 6.8 * k, 60 * k, 6 * k)
-        text = f'1:{m.scale():,.0f}' + (f'   (1 in = {m.scale() / 12:,.0f} ft)' if self.feet else '')
+        miles = m.scale() / 63360
+        inch = f'{miles:,.0f} mi' if miles >= 9.5 else f'{miles:,.2g} mi' if miles >= 0.95 else f'{m.scale() / 12:,.0f} ft'
+        text = f'1:{m.scale():,.0f}' + (f'   (1 in = {inch})' if self.feet else '')
         self.text(text, x + 16 * k, y + h - 3.6 * k, 62 * k, 3 * k, 5.6, True)
 
     # --- the side panel -------------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 """Ready-made looks for the results, so a map reads well as soon as it loads."""
-from qgis.core import (QgsColorRampShader, QgsProcessingLayerPostProcessorInterface, QgsRasterBandStats, QgsRasterShader,
+from qgis.core import (QgsColorRampLegendNodeSettings, QgsColorRampShader, QgsGradientColorRamp, QgsGradientStop, QgsProcessingLayerPostProcessorInterface, QgsRasterBandStats, QgsRasterShader,
                        QgsSingleBandPseudoColorRenderer)
 from qgis.PyQt.QtGui import QColor
 
@@ -10,14 +10,18 @@ _kept = []                                                           # QGIS does
 
 def ramp(layer, stops, opacity=1.0, cut_below=None, suffix=' m'):
     """stops: [(value, color)], smooth between them. Below cut_below nothing is drawn."""
-    s = QgsColorRampShader(stops[0][0], stops[-1][0])
-    s.setColorRampType(QgsColorRampShader.Type.Interpolated)
+    low, high = stops[0][0], stops[-1][0]
+    # The range and the ramp are stored too: without them QGIS makes up new colors when the layer's properties are opened
+    source = QgsGradientColorRamp(QColor(stops[0][1]), QColor(stops[-1][1]), False, [QgsGradientStop((v - low) / (high - low), QColor(c)) for v, c in stops[1:-1]])
+    s = QgsColorRampShader(low, high, source, QgsColorRampShader.Type.Interpolated)
     items = [QgsColorRampShader.ColorRampItem(v, QColor(c), f'{v:.3g}{suffix}') for v, c in stops]
     if cut_below is not None:
         items.insert(0, QgsColorRampShader.ColorRampItem(cut_below, QColor(255, 255, 255, 0), ''))
     s.setColorRampItemList(items); s.setClip(False)
+    named = QgsColorRampLegendNodeSettings(); named.setUseContinuousLegend(False); s.setLegendSettings(named)     # the legend names every step
     shader = QgsRasterShader(); shader.setRasterShaderFunction(s)
     r = QgsSingleBandPseudoColorRenderer(layer.dataProvider(), 1, shader)
+    r.setClassificationMin(low); r.setClassificationMax(high)
     r.setOpacity(opacity); layer.setRenderer(r); layer.triggerRepaint()
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 from osgeo import gdal, ogr, osr
-from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsColorRampShader, QgsCoordinateReferenceSystem, QgsFillSymbol, QgsLineString, QgsLineSymbol, QgsMarkerSymbol, QgsPoint,
+from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsColorRampLegendNodeSettings, QgsColorRampShader, QgsCoordinateReferenceSystem, QgsFillSymbol, QgsGradientColorRamp, QgsGradientStop, QgsLineString, QgsLineSymbol, QgsMarkerSymbol, QgsPoint,
                        QgsPalLayerSettings, QgsProject, QgsRasterLayer, QgsReferencedRectangle, QgsRasterShader, QgsRendererCategory, QgsRuleBasedRenderer,
                        QgsSingleBandPseudoColorRenderer, QgsSingleBandGrayRenderer, QgsSingleSymbolRenderer, QgsContrastEnhancement, QgsTextBufferSettings, QgsTextFormat, QgsVectorLayer,
                        QgsVectorLayerSimpleLabeling, QgsSymbolLayer, QgsProperty)
@@ -24,26 +24,40 @@ def osm(path, out, epsg):
     t = osr.CoordinateTransformation(ll, to)
     Path(out).unlink(missing_ok=True)
     ds = ogr.GetDriverByName('GPKG').CreateDataSource(str(out)); layers = {}
-    for name, kind in (('roads', ogr.wkbLineString), ('buildings', ogr.wkbPolygon), ('rivers', ogr.wkbLineString), ('water', ogr.wkbPolygon), ('places', ogr.wkbPoint)):
+    for name, kind in (('roads', ogr.wkbLineString), ('buildings', ogr.wkbPolygon), ('rivers', ogr.wkbLineString), ('water', ogr.wkbPolygon), ('places', ogr.wkbPoint), ('parks', ogr.wkbPolygon), ('rails', ogr.wkbLineString)):
         layers[name] = ds.CreateLayer(name, to, kind)
         for f in ('class', 'name', 'ref', 'ele'):
             layers[name].CreateField(ogr.FieldDefn(f, ogr.OFTString))
     for e in json.load(open(path))['elements']:
         tag = e.get('tags', {})
-        if e['type'] == 'node':
-            where, cls = 'places', tag.get('place') or tag.get('natural'); g = ogr.Geometry(ogr.wkbPoint); g.AddPoint_2D(e['lon'], e['lat'])
+        if e['type'] == 'relation':                                        # a lake too big for one way: join its outer edges
+            edges = ogr.Geometry(ogr.wkbGeometryCollection)
+            for m in e.get('members', []):
+                if m.get('role') == 'outer' and m.get('geometry'):
+                    l = ogr.Geometry(ogr.wkbLineString)
+                    for p in m['geometry']:
+                        l.AddPoint_2D(p['lon'], p['lat'])
+                    edges.AddGeometry(l)
+            try:
+                g = ogr.BuildPolygonFromEdges(edges, 1, 1)
+            except RuntimeError:
+                continue
+            where, cls = 'water', 'water'
+        elif e['type'] == 'node':
+            where, cls = 'places', tag.get('place') or tag.get('natural') or tag.get('amenity') or tag.get('tourism'); g = ogr.Geometry(ogr.wkbPoint); g.AddPoint_2D(e['lon'], e['lat'])
         else:
             pts = [(p['lon'], p['lat']) for p in e.get('geometry', []) if p]
             closed = len(pts) > 3 and pts[0] == pts[-1]
             where, cls = (('buildings', tag['building']) if 'building' in tag and closed else ('roads', tag['highway']) if 'highway' in tag else
-                          ('water', 'water') if tag.get('natural') == 'water' and closed else ('rivers', tag['waterway']) if 'waterway' in tag else (None, None))
+                          ('water', 'water') if tag.get('natural') == 'water' and closed else ('rivers', tag['waterway']) if 'waterway' in tag else
+                          ('parks', 'park') if tag.get('leisure') == 'park' and closed else ('rails', 'rail') if 'railway' in tag else (None, None))
             if not where or len(pts) < 2:
                 continue
-            line = ogr.Geometry(ogr.wkbLinearRing if where in ('buildings', 'water') else ogr.wkbLineString)
+            line = ogr.Geometry(ogr.wkbLinearRing if where in ('buildings', 'water', 'parks') else ogr.wkbLineString)
             for p in pts:
                 line.AddPoint_2D(*p)
             g = line
-            if where in ('buildings', 'water'):
+            if where in ('buildings', 'water', 'parks'):
                 g = ogr.Geometry(ogr.wkbPolygon); g.AddGeometry(line)
         if not cls:
             continue
@@ -119,11 +133,19 @@ def hillshade(path, name='Hillshade', opacity=0.42):
     return r
 
 
+def colors(layer, items, low, opacity=1.0, steps=False):
+    """items: (value, color, name). Range and ramp are stored as well: without them QGIS makes up new classes when the layer's properties are opened."""
+    kind = QgsColorRampShader.Type.Discrete if steps else QgsColorRampShader.Type.Interpolated; high = max(v for v, _, _ in items if v < float('inf'))
+    ramp = QgsGradientColorRamp(QColor(items[0][1]), QColor(items[-1][1]), False, [QgsGradientStop((v - low) / (high - low), QColor(c)) for v, c, _ in items[1:-1]])
+    s = QgsColorRampShader(low, high, ramp, kind); s.setColorRampItemList([QgsColorRampShader.ColorRampItem(v, QColor(c), n) for v, c, n in items])
+    named = QgsColorRampLegendNodeSettings(); named.setUseContinuousLegend(False); s.setLegendSettings(named)        # name the steps, not just the two ends
+    shader = QgsRasterShader(low, high); shader.setRasterShaderFunction(s); r = QgsSingleBandPseudoColorRenderer(layer.dataProvider(), 1, shader)
+    r.setClassificationMin(low); r.setClassificationMax(high); r.setOpacity(opacity); layer.setRenderer(r)
+
+
 def classes(layer, items, opacity=0.85):
     """items: (upper limit, color, name)"""
-    s = QgsColorRampShader(0, items[-1][0]); s.setColorRampType(QgsColorRampShader.Type.Discrete)
-    s.setColorRampItemList([QgsColorRampShader.ColorRampItem(v, QColor(c), n) for v, c, n in items])
-    shader = QgsRasterShader(); shader.setRasterShaderFunction(s); r = QgsSingleBandPseudoColorRenderer(layer.dataProvider(), 1, shader); r.setOpacity(opacity); layer.setRenderer(r)
+    colors(layer, items, 0, opacity, steps=True)
 
 
 def contours(path, index=100, small=20, unit='ft', dark='#8a5a2b', light='#b08a5e', ink='#6d4420', where='1'):
@@ -145,9 +167,7 @@ def roads(path):
 
 def tint(path, stops, name, opacity=1.0, unit='ft', legend=None):
     """Elevation colors, smooth between the stops. legend: the values worth naming."""
-    r = QgsRasterLayer(str(path), name); s = QgsColorRampShader(stops[0][0], stops[-1][0]); s.setColorRampType(QgsColorRampShader.Type.Interpolated)
-    s.setColorRampItemList([QgsColorRampShader.ColorRampItem(v, QColor(c), f'{v:,.0f} {unit}') for v, c in stops])
-    shader = QgsRasterShader(); shader.setRasterShaderFunction(s); p = QgsSingleBandPseudoColorRenderer(r.dataProvider(), 1, shader); p.setOpacity(opacity); r.setRenderer(p)
+    r = QgsRasterLayer(str(path), name); colors(r, [(v, c, f'{v:,.0f} {unit}') for v, c in stops], stops[0][0], opacity)
     return r
 
 
@@ -216,9 +236,49 @@ def states(path):
     label(v, '"name"', text(6, color='#555555', halo='#e4dfd3')); return v
 
 
+def counties(out, epsg, where='1=1'):
+    """County outlines from the Census Bureau, with what the caller wants of them, in the map's coordinates."""
+    Path(out).unlink(missing_ok=True)
+    gdal.VectorTranslate(str(out), f'/vsizip/{DATA / "counties.zip"}', format='GPKG', layerName='counties', dstSRS=f'EPSG:{epsg}', where=where, geometryType='PROMOTE_TO_MULTI').Close()
+    gdal.VectorTranslate(str(out), str(out), format='GPKG', accessMode='update', layerName='borders', geometryType='MULTIPOLYGON', SQLDialect='SQLite',
+                         SQLStatement='SELECT "STATEFP", "STATE_NAME" AS name, ST_Union(geom) AS geom FROM counties GROUP BY "STATEFP"').Close()
+    return out
+
+
+def sheet_done(b, prj, box, number, title, out, say):
+    say(number, 'spare', b.spare, b.map.extent().toString(0)); prj.layoutManager().addLayout(b.layout)
+    b.export(out / f'{number}-{title}.png', 150); view(prj, box); save(prj, DATA / f'{number} {title.replace("-", " ")}.qgz')
+    return b
+
+
 def view(prj, box):
     """What the project shows when it opens."""
+    from qgis.utils import iface
     v = prj.viewSettings(); area = QgsReferencedRectangle(box, prj.crs()); v.setDefaultViewExtent(area); v.setPresetFullExtent(area)
+    c = iface.mapCanvas(); c.setDestinationCrs(prj.crs()); c.setExtent(box); c.refresh()     # the canvas is stored too, and QGIS 3 only looks at that
+    # QGIS 3 asks how to convert each layer while it opens a project. The usual conversion is right for these maps.
+    how = prj.transformContext(); world = QgsCoordinateReferenceSystem('EPSG:4326')
+    for crs in {l.crs().authid(): l.crs() for l in prj.mapLayers().values()}.values():
+        for other in (world, prj.crs()):
+            if crs != other:
+                how.addCoordinateOperation(crs, other, '')
+    prj.setTransformContext(how)
+
+
+def for_both(xml):
+    """QGIS 4 writes <properties name="X">, QGIS 3 only knows <X> and would lose the coordinate system. QGIS 4 reads both, so write the older way."""
+    import re
+    a = xml.index(b'<properties name="properties">'); end = b'\n  </properties>\n'; b = xml.index(end, a) + len(end); stack = []
+
+    def tag(m):
+        if m[0].startswith(b'</'):
+            return b'</' + stack.pop() + b'>'
+        name = m[1]; assert re.fullmatch(rb'[A-Za-z_][\w.-]*', name), name
+        if not m[0].endswith(b'/>'):
+            stack.append(name)
+        return b'<' + name + m[2]
+    new = re.sub(rb'<properties name="([^"]*)"([^>]*>)|</properties>', tag, xml[a:b]); assert not stack
+    return re.sub(rb'(<qgis [^>]*?version=")[^"]*', rb'\g<1>3.44.17-Solothurn', xml[:a] + new + xml[b:], count=1)
 
 
 def save(prj, path):
@@ -231,6 +291,6 @@ def save(prj, path):
         for n in a.namelist():
             d = a.read(n)
             if n.endswith('.qgs'):
-                d = d.replace(str(Path(path).parent).encode() + b'/', b'./'); d = re.sub(rb' saveUser="[^"]*"', b'', d, count=1)
+                d = d.replace(str(Path(path).parent).encode() + b'/', b'./'); d = for_both(re.sub(rb' saveUser="[^"]*"', b'', d, count=1))
             b.writestr(n, d)
     shutil.move(new, path)
