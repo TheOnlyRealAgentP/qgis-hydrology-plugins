@@ -12,7 +12,7 @@ By Harrison Stewart. AGPL-3.0-or-later.
 
 ![HAND Flood Modeler: the flood follows the slider, and a tapped reach shows its rating curve](docs/images/hand-flood-modeler.png)
 
-![Bathymetry: a section through Monterey Canyon with its water level and rating curve](docs/images/bathymetry-section.png)
+![Bathymetry: a section through Monterey Canyon at sea level](docs/images/bathymetry-section.png)
 
 ## Install
 

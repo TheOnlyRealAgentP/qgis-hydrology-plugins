@@ -15,6 +15,6 @@ def run(iface, processing, root, out, say, grab):
     area = hand.dock.widget(); area.verticalScrollBar().setValue(0); grab('hand-flood-modeler'); area.verticalScrollBar().setValue(9999); settle(iface); grab('hand-rating-curve'); hand.show(False)
     prj.read(str(show / 'BA-1 bathymetry.qgz')); bathy.show(True); p = bathy.dock.widget().widget(); settle(iface)
     p.bed.setLayer(next(l for l in prj.mapLayers().values() if l.name() == 'Depth')); iface.mapCanvas().setExtent(QgsRectangle(577000, 4056000, 600000, 4079000))
-    p.end(QgsPointXY(584200, 4070500)); p.end(QgsPointXY(590800, 4070000)); p.level.setValue(550); settle(iface, 3000); iface.messageBar().clearWidgets(); settle(iface); grab('bathymetry-section'); bathy.show(False)
+    p.end(QgsPointXY(584200, 4070500)); p.end(QgsPointXY(590800, 4070000)); p.slope.setValue(0); p.level.setValue(1000); settle(iface, 3000); iface.messageBar().clearWidgets(); settle(iface); grab('bathymetry-section'); bathy.show(False)
     for p in every:
         p.unload()

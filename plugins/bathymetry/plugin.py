@@ -26,7 +26,7 @@ class SectionPanel(Panel):
         for box in (self.bed, self.before):
             box.setFilters(QgsMapLayerProxyModel.Filter.RasterLayer); box.setAllowEmptyLayer(True)
         self.before.setLayer(None)
-        self.slope, self.n = QDoubleSpinBox(), QDoubleSpinBox(); self.slope.setDecimals(6); self.slope.setRange(1e-6, 1); self.slope.setValue(0.001); self.slope.setSingleStep(0.0005)
+        self.slope, self.n = QDoubleSpinBox(), QDoubleSpinBox(); self.slope.setDecimals(6); self.slope.setRange(0, 1); self.slope.setSpecialValueText('Still water'); self.slope.setValue(0.001); self.slope.setSingleStep(0.0005)
         self.n.setDecimals(3); self.n.setRange(0.005, 0.5); self.n.setValue(0.035); self.n.setSingleStep(0.005)
         for text, w in (('Bed or terrain', self.bed), ('Elevations are in', self.unit), ('Earlier survey', self.before), ('River slope', self.slope), ("Manning's n", self.n)):
             form.addRow(text, w)
@@ -73,23 +73,29 @@ class SectionPanel(Panel):
             if len(self.ends) == 2:
                 self.note.setText('That line does not cross the raster.')
             return
-        u = self.high(); low, top = float(np.nanmin(z)), float(np.nanmax(z)); level = low + (top - low) * self.level.value() / 1000; s = self.station; slope, n = self.slope.value(), self.n.value()
+        u = self.high(); low, top = float(np.nanmin(z)), float(np.nanmax(z)); top = 0.0 if top < 0 else top; level = low + (top - low) * self.level.value() / 1000; s = self.station; slope, n = self.slope.value(), self.n.value()
         A, P, T = model.wetted(s, z, level); q = model.manning(A, P, slope, n); name = 'ft' if u != 1 else 'm'
         keep = np.isfinite(z); water = np.where(z < level, level, z)
         lines = [dict(x=s[keep] / u, y=water[keep] / u, y2=z[keep] / u, name='Water', kind='water', slot=0), dict(x=s[keep] / u, y=z[keep] / u, name='Bed', kind='ground')]
         if self.old is not None and np.isfinite(self.old).any():
             k = np.isfinite(self.old); lines.append(dict(x=s[k] / u, y=self.old[k] / u, name='Earlier', slot=1))
         self.section.show_lines(Axis(f'Station ({name})', low=0, high=s[-1] / u), Axis(f'Elevation ({name})'), lines)
-        h = np.linspace(low, top, 40)[1:]; flows = []
-        for v in h:
-            a, per, _ = model.wetted(s, z, v); flows.append(model.manning(a, per, slope, n))
-        f = CFS if u != 1 else 1.0; what = 'ft³/s' if u != 1 else 'm³/s'
-        self.rating.show_lines(Axis(f'Flow ({what})', low=0), Axis(f'Water level ({name})'), [dict(x=[v / f for v in flows], y=h / u, name='Rating curve')], [('y', level / u, f'{level / u:.2f} {name}')])
-        text = (f'<b>{number(q / f)} {what}</b> at {level / u:.2f} {name}, {(level - low) / u:.2f} {name} deep<br>Area {number(A / u ** 2)} {name}², top width {number(T / u)} {name}, '
-                f'hydraulic radius {number(A / P / u if P else 0)} {name}, speed {number(q / A / u if A else 0)} {name}/s')
+        self.rating.setVisible(slope > 0); size = f'<br>Area {number(A / u ** 2)} {name}², top width {number(T / u)} {name}, '
+        if slope > 0:
+            h = np.linspace(low, top, 40)[1:]; flows = []
+            for v in h:
+                a, per, _ = model.wetted(s, z, v); flows.append(model.manning(a, per, slope, n))
+            f = CFS if u != 1 else 1.0; what = 'ft³/s' if u != 1 else 'm³/s'
+            self.rating.show_lines(Axis(f'Flow ({what})', low=0), Axis(f'Water level ({name})'), [dict(x=[v / f for v in flows], y=h / u, name='Rating curve')], [('y', level / u, f'{level / u:.2f} {name}')])
+            text = (f'<b>{number(q / f)} {what}</b> at {level / u:.2f} {name}, {(level - low) / u:.2f} {name} deep{size}'
+                    f'hydraulic radius {number(A / P / u if P else 0)} {name}, speed {number(q / A / u if A else 0)} {name}/s')
+            how = 'Uniform flow by Manning\'s equation. Every low spot below the level counts as wet.'
+        else:                   # a lake or the sea: nothing flows, so no rating curve
+            text = f'<b>{number((level - low) / u)} {name} deep</b> at {level / u:.2f} {name}{size}mean depth {number(A / T / u if T else 0)} {name}'
+            how = 'Every low spot below the level counts as wet.'
         if self.old is not None:
             both = np.isfinite(z) & np.isfinite(self.old); step = s[1] - s[0]; text += f'<br>Change since the earlier survey: {number(float((z - self.old)[both].sum() * step) / u ** 2)} {name}² of section'
-        self.note.setText(text + '<br><small>Uniform flow by Manning\'s equation. Every low spot below the level counts as wet.</small>')
+        self.note.setText(f'{text}<br><small>{how}</small>')
 
     def save(self):
         if self.z is None:
