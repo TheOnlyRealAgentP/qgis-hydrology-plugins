@@ -118,7 +118,7 @@ Each one is drawn by a script in `maps/` from open data. `maps/get_data.sh` fetc
 | ![Utah: the state in 104 slices](docs/images/PS-4-utah-in-ridgelines.jpg)<br>**PS-4** Utah: the state in 104 slices | ![Timpanogos: sunrise, with real shadows](docs/images/PS-6-timpanogos.jpg)<br>**PS-6** Timpanogos: sunrise, with real shadows |
 | ![Where does the river go?: 1.2 million miles of river, by where the water ends](docs/images/PS-3-where-does-the-river-go.jpg)<br>**PS-3** Where does the river go?: 1.2 million miles of river, by where the water ends | ![Ring of Fire: 24,021 earthquakes since 1976](docs/images/PS-5-ring-of-fire.jpg)<br>**PS-5** Ring of Fire: 24,021 earthquakes since 1976 |
 
-Six wall posters, 18 × 24 inches. [prepare_posters.py](maps/prepare_posters.py) works out the layers, [posters.py](maps/posters.py) draws them, in desktop QGIS or on a tablet in qTabGIS.
+Six wall posters, 18 × 24 inches. [prepare_posters.py](maps/prepare_posters.py) works out the layers, [posters.py](maps/posters.py) draws them, in desktop QGIS or on a tablet in qTabGIS. The six above were drawn in qTabGIS on a Galaxy Tab S11 Ultra, all of them in about half a minute.
 
 The old channels of the Bear River show up when the slope of the valley is taken away. Every point of the ground is compared with the level of the river beside it, and near points of the river count most:
 

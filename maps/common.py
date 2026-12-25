@@ -24,7 +24,7 @@ def osm(path, out, epsg):
     to.ImportFromEPSG(epsg); ll.ImportFromEPSG(4326); ll.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER); to.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
     t = osr.CoordinateTransformation(ll, to)
     Path(out).unlink(missing_ok=True)
-    ds = ogr.GetDriverByName('GPKG').CreateDataSource(str(out)); layers = {}
+    ds = ogr.GetDriverByName('GPKG').CreateDataSource(str(out)); layers = {}; ds.StartTransaction()                 # one save at the end: saving every feature takes minutes on a tablet
     for name, kind in (('roads', ogr.wkbLineString), ('buildings', ogr.wkbPolygon), ('rivers', ogr.wkbLineString), ('water', ogr.wkbPolygon), ('places', ogr.wkbPoint), ('parks', ogr.wkbPolygon), ('rails', ogr.wkbLineString), ('areas', ogr.wkbPolygon)):
         layers[name] = ds.CreateLayer(name, to, kind)
         for f in ('class', 'name', 'ref', 'ele', 'short'):
@@ -64,7 +64,7 @@ def osm(path, out, epsg):
         if not cls:
             continue
         g.Transform(t); f = ogr.Feature(layers[where].GetLayerDefn()); f['class'], f['name'], f['ref'], f['ele'], f['short'] = cls, tag.get('name'), tag.get('ref'), tag.get('ele'), tag.get('short_name'); f.SetGeometry(g); layers[where].CreateFeature(f)
-    f = g = layers = ds = None
+    f = g = layers = None; ds.CommitTransaction(); ds = None
 
 
 def terrain(dem, stem, contour_ft=20, unit=FT, z=1.6):
@@ -188,7 +188,7 @@ def points(path, name, where, symbol, expr, fmt, distance=1.2):
 
 
 def start(title, epsg):
-    p = QgsProject.instance(); p.clear(); p.setTitle(title); p.setCrs(QgsCoordinateReferenceSystem(f'EPSG:{epsg}')); return p
+    p = QgsProject.instance(); p.clear(); p.setTitle(title); p.setCrs(QgsCoordinateReferenceSystem(f'EPSG:{epsg}')); m = p.metadata(); m.setAuthor('Harrison Stewart'); p.setMetadata(m); return p
 
 
 def load(prj, layers, hidden=()):
