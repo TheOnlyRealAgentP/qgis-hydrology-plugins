@@ -138,6 +138,27 @@ horizon = np.where(here, np.maximum(horizon, top), horizon)
 
 `maps/pack.sh` puts the projects and their data in one folder (183 MB). They open in QGIS 3.44 and 4: QGIS 4 stores a project's settings in a way QGIS 3 can't read and would lose the coordinate system, so `save()` in [maps/common.py](maps/common.py) writes them the older way, which both know.
 
+### Futuristic and retro posters
+
+| | |
+| --- | --- |
+| ![Ocean Mars: the planet as if its old sea were back](docs/images/PS-7-ocean-mars.jpg)<br>**PS-7** Ocean Mars: the planet as if its old sea were back | ![Manhattan in neon: 21,300 buildings at their real height](docs/images/PS-8-manhattan-neon.jpg)<br>**PS-8** Manhattan in neon: 21,300 buildings at their real height |
+| ![Wasatch: the mountains above Utah Lake, 1980s style](docs/images/PS-10-wasatch-synthwave.jpg)<br>**PS-10** Wasatch: the mountains above Utah Lake, 1980s style | ![Great Salt Lake in the style of the 1800s](docs/images/PS-11-great-salt-lake-antique.jpg)<br>**PS-11** Great Salt Lake in the style of the 1800s |
+| ![Utah as an 8-bit game](docs/images/PS-12-utah-8-bit.jpg)<br>**PS-12** Utah as an 8-bit game: every square is 6.5 miles of real ground | ![Grand Canyon as a hologram, built from height lines](docs/images/PS-9-grand-canyon-hologram.jpg)<br>**PS-9** Grand Canyon as a hologram, built from height lines |
+
+Six more, 18 × 24 inches, drawn in desktop QGIS. [get_retro.sh](maps/get_retro.sh) fetches the data, [prepare_retro.py](maps/prepare_retro.py) works out the layers, [retro.py](maps/retro.py) draws them. The ground is real in all six. What is made up says so on the sheet: the water and the green on Mars, the lit windows, the stars.
+
+The mountains on the antique map are drawn the way engravers did it, with 106,000 short strokes. Each one starts on a height line and runs downhill until the ground has dropped 80 m. Steep ground gets heavier strokes, and slopes facing away from the light get the heaviest:
+
+```python
+shade = (gx * -.707 + gy * .707) / steep
+weight = .05 + .30 * np.clip(steep, 0, .75) * (1 + .75 * shade)
+```
+
+In the 8-bit map every tile is chosen by the land cover and the heights inside it. The tiles are plain text in [sprites.py](maps/sprites.py), one letter per dot.
+
+The letters on these sheets are shapes, so they look the same on a device that lacks the fonts. The fonts are in [maps/fonts](maps/fonts) with their licenses: TH Chakra Petch and TH Charmonman, Montserrat (SIL Open Font License), C059 and Z003 (URW, AGPL with an exception for documents).
+
 ## Checked against
 
 ```

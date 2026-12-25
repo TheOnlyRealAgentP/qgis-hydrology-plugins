@@ -286,7 +286,7 @@ def for_both(xml):
 def save(prj, path):
     """The project beside its data, with relative paths, so the folder can be moved."""
     import re, shutil, zipfile
-    prj.setFilePathStorage(Qgis.FilePathType.Relative); assert prj.write(str(path)), path
+    prj.setFilePathStorage(Qgis.FilePathType.Relative); assert prj.write(str(path)), (path, prj.error())
     # layouts keep full paths for some layers, and the file names who saved it on which computer: neither belongs in a shared project
     new = str(path) + '.new'
     with zipfile.ZipFile(path) as a, zipfile.ZipFile(new, 'w', zipfile.ZIP_DEFLATED) as b:
