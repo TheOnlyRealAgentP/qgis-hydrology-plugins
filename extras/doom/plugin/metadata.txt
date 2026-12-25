@@ -1,0 +1,14 @@
+[general]
+name=qDoom
+version=0.1.0
+qgisMinimumVersion=3.40
+qgisMaximumVersion=4.99
+supportsQt6=True
+author=Harrison Stewart
+email=noreply@github.com
+description=Plays Freedoom inside QGIS and shows the level as a live map
+about=Runs the 1993 Doom engine in a panel, with the free levels of Freedoom. The level you are in becomes real map layers: floor heights, pools, walls, doors and things, with the player, the monsters and the route moving on the map while you play. Works with touch, keyboard and mouse on 64-bit Android (qTabGIS) and 64-bit Linux. Not made or approved by id Software, the Freedoom project or QGIS.
+category=Plugins
+tags=game,doom,freedoom,fun,level,demo
+icon=icon.svg
+experimental=True

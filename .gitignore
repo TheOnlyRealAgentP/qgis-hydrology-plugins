@@ -6,3 +6,5 @@ dist/
 __pycache__/
 *.pyc
 hydro/bin/
+# Freedoom itself is not kept here: pack.py takes it from the official download
+extras/doom/plugin/*.wad

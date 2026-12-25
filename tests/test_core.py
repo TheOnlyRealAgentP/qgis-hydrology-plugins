@@ -65,6 +65,17 @@ def test_valley():
     np.testing.assert_allclose(vol[0, 1:] / length, stages[1:] ** 2 / side, rtol=0.12)
 
 
+def test_travel():
+    z, cell, side, fall = valley()
+    _, d = core.flow(z, cell, cell)
+    ways = core.travel(d, np.ones_like(z))
+    assert ways[d == core.OUT].max() == 1 and ways[0, 50] == 200                 # one step for each cell of the valley floor
+    for shape in ((40, 60), (97, 131)):
+        z = rough(*shape); _, d = core.flow(z, 10, 10); cost = rng.uniform(0.5, 9, shape).astype(np.float32)
+        a, b = core.travel(d, cost), core.travel(d, cost, rust=False)
+        np.testing.assert_allclose(a, b, rtol=1e-5); np.testing.assert_array_equal(np.isnan(a), np.isnan(z))
+
+
 def test_bridge_is_carved():
     z, cell, _, _ = valley(); z[100, :] += 3                          # a road bank across the valley
     stream = np.zeros(z.shape, bool); stream[1:-1, 50] = True

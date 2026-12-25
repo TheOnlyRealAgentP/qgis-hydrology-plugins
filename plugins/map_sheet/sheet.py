@@ -85,7 +85,7 @@ class Builder:
     def lines(self, s, w, size):
         """How many lines a text will take."""
         from qgis.PyQt.QtGui import QFontMetricsF
-        q = QFont(self.font); q.setPointSizeF(100); fm = QFontMetricsF(q); mm = lambda t: fm.horizontalAdvance(t) / fm.height() * size * self.k * 0.3528 * 1.36
+        q = QFont(self.font); q.setPointSizeF(100); fm = QFontMetricsF(q); mm = lambda t: fm.horizontalAdvance(t) / fm.height() * size * self.k * 0.3528 * 1.39
         n, now = 1, ''
         for word in s.split():
             if mm(now + ' ' + word) > w and now:
@@ -191,13 +191,13 @@ class Builder:
         if s.notes:
             y = self.paragraphs(s.notes, left, self.heading('Notes', y), inner, mark=True) + 1.2 * k
         crs = self.project.crs()
-        about = [f'Horizontal: {crs.description()} ({crs.authid()}), {"US survey feet" if "Feet" in QgsUnitTypes.toString(crs.mapUnits()) or "feet" in QgsUnitTypes.toString(crs.mapUnits()) else QgsUnitTypes.toString(crs.mapUnits())}.']
+        about = [f'Horizontal: {crs.description()}{f' ({crs.authid()})' if crs.authid() else ''}, {"US survey feet" if "Feet" in QgsUnitTypes.toString(crs.mapUnits()) or "feet" in QgsUnitTypes.toString(crs.mapUnits()) else QgsUnitTypes.toString(crs.mapUnits())}.']
         if s.vertical:
             about.append(f'Vertical: {s.vertical}.')
         y = self.paragraphs(about, left, self.heading('Coordinate system', y), inner) + 1.2 * k
         if s.sources:
             y = self.paragraphs(s.sources, left, self.heading('Sources', y), inner)
-        self.spare = end - y                                                                    # negative: the panel is too full
+        self.bottom, self.spare = end, end - y                                                                    # negative: the panel is too full
 
     def _legend(self, x, y, w):
         chosen = self.sheet.legend or [l for l in self.project.layerTreeRoot().checkedLayers()]

@@ -220,6 +220,20 @@ def hand(dem, direction, reach, dx, dy, rust=True):
     return np.maximum(dem - base, 0), base, catch, dist
 
 
+def travel(direction, cost, rust=True):
+    """What the way from each cell to its outlet adds up to, for example seconds of travel. `cost` is each cell's own part."""
+    direction, cost = _arr(direction, np.uint8), _arr(cost, np.float32)
+    if LIB and rust and hasattr(LIB, 'hc_travel'):
+        out = np.empty_like(cost)
+        _call('hc_travel', direction, cost, *direction.shape, out)
+        return out
+    out = np.where(direction.ravel() != NONE, cost.ravel(), np.nan).astype(np.float32)
+    for wave, down in reversed(list(_waves(direction))):
+        moving = wave[down[wave] != wave]
+        out[moving] += out[down[moving]]
+    return out.reshape(cost.shape)
+
+
 def channel_coords(px, py, lx, ly, rust=True):
     """Where each point lies along a river: how far along the center line, and how far to its left."""
     px, py, lx, ly = (_arr(a, float) for a in (px, py, lx, ly))

@@ -229,6 +229,15 @@ pub fn hand(dem: &[f32], dir: &[u8], reach: &[i32], s: Shape, dx: f64, dy: f64, 
     }
 }
 
+/// Adds up what each cell costs along the whole way from there to the outlet, for example seconds.
+pub fn travel(dir: &[u8], cost: &[f32], s: Shape, out: &mut [f32]) {
+    out.fill(f32::NAN);
+    for &c in order(dir, s).iter().rev() {
+        let c = c as usize;
+        out[c] = cost[c] + s.down(c, dir).map_or(0.0, |m| out[m]);
+    }
+}
+
 /// Where each point lies along a river: `along` its center line, and `across` from it (left is positive).
 pub fn channel_coords(px: &[f64], py: &[f64], lx: &[f64], ly: &[f64], along: &mut [f64], across: &mut [f64]) {
     let mut start = vec![0.0; lx.len()];
@@ -369,6 +378,14 @@ pub unsafe extern "C" fn hc_hand(dem: *const f32, dir: *const u8, reach: *const 
                                  out: *mut f32, base: *mut f32, catch: *mut i32, dist: *mut f32) {
     let n = rows * cols;
     hand(arr!(dem, n), arr!(dir, n), arr!(reach, n), Shape { rows, cols }, dx, dy, arr_mut!(out, n), arr_mut!(base, n), arr_mut!(catch, n), arr_mut!(dist, n))
+}
+
+/// # Safety
+/// Every pointer must hold rows * cols values.
+#[no_mangle]
+pub unsafe extern "C" fn hc_travel(dir: *const u8, cost: *const f32, rows: i64, cols: i64, out: *mut f32) {
+    let n = rows * cols;
+    travel(arr!(dir, n), arr!(cost, n), Shape { rows, cols }, arr_mut!(out, n))
 }
 
 /// # Safety
