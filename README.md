@@ -91,7 +91,7 @@ The panel is filled from both ends, and `.spare` says how many millimeters are l
 
 ## Sheets made with it
 
-Each one is drawn by a script in `maps/` from open data. `maps/get_data.sh` fetches it, `maps/get_terrain.sh` the terrain for the Utah sheets. The seal space is left blank: these are examples, not sealed engineering work.
+Each one is drawn by a script in `maps/` from open data. `maps/get_data.sh` fetches it, `maps/get_terrain.sh` the terrain for the Utah sheets, and `maps/get_posters.sh` the data for the posters. The seal space is left blank: these are examples, not sealed engineering work.
 
 | | |
 |---|---|
@@ -109,6 +109,32 @@ Each one is drawn by a script in `maps/` from open data. `maps/get_data.sh` fetc
 | ![Wasatch Front earthquakes and faults](docs/images/UT-2-wasatch-front.jpg)<br>**UT-2** Wasatch Front earthquakes and faults ([script](maps/utah.py)) | ![Utah: terrain, highways and national parks](docs/images/UT-3-utah.jpg)<br>**UT-3** Utah: terrain, highways and national parks ([script](maps/state.py)) |
 | ![Zion Canyon trails](docs/images/UT-4-zion-canyon.jpg)<br>**UT-4** Zion Canyon trails ([script](maps/mountain.py)) | ![Design rainfall, 100-year 24-hour storm, Utah](docs/images/UT-5-utah-design-rainfall.jpg)<br>**UT-5** Design rainfall, 100-year 24-hour storm, Utah ([script](maps/state.py)) |
 | ![Land cover of Utah Valley](docs/images/UT-6-utah-valley-land-cover.jpg)<br>**UT-6** Land cover of Utah Valley ([script](maps/state.py)) |  |
+
+### Posters
+
+| | |
+| --- | --- |
+| ![Lake Bonneville: the ice-age lake over the Utah of today](docs/images/PS-1-lake-bonneville.jpg)<br>**PS-1** Lake Bonneville: the ice-age lake over the Utah of today | ![Bear River: old channels near Randolph, Utah](docs/images/PS-2-bear-river.jpg)<br>**PS-2** Bear River: old channels near Randolph, Utah |
+| ![Utah: the state in 104 slices](docs/images/PS-4-utah-in-ridgelines.jpg)<br>**PS-4** Utah: the state in 104 slices | ![Timpanogos: sunrise, with real shadows](docs/images/PS-6-timpanogos.jpg)<br>**PS-6** Timpanogos: sunrise, with real shadows |
+| ![Where does the river go?: 1.2 million miles of river, by where the water ends](docs/images/PS-3-where-does-the-river-go.jpg)<br>**PS-3** Where does the river go?: 1.2 million miles of river, by where the water ends | ![Ring of Fire: 24,021 earthquakes since 1976](docs/images/PS-5-ring-of-fire.jpg)<br>**PS-5** Ring of Fire: 24,021 earthquakes since 1976 |
+
+Six wall posters, 18 × 24 inches. [prepare_posters.py](maps/prepare_posters.py) works out the layers, [posters.py](maps/posters.py) draws them, in desktop QGIS or on a tablet in qTabGIS.
+
+The old channels of the Bear River show up when the slope of the valley is taken away. Every point of the ground is compared with the level of the river beside it, and near points of the river count most:
+
+```python
+d2 = ((ground[:, None, :] - river[None]) ** 2).sum(2)
+k = 1 / (d2 + 150 ** 2) ** 1.25
+height = dem - (k * level).sum(1) / k.sum(1)
+```
+
+The ridgelines hide each other without any drawing order. The lines are worked out from front to back, and a point is kept only where nothing in front of it is higher:
+
+```python
+top = y + (z - base) * lift
+seen = here & (top > horizon)
+horizon = np.where(here, np.maximum(horizon, top), horizon)
+```
 
 `maps/pack.sh` puts the projects and their data in one folder (183 MB). They open in QGIS 3.44 and 4: QGIS 4 stores a project's settings in a way QGIS 3 can't read and would lose the coordinate system, so `save()` in [maps/common.py](maps/common.py) writes them the older way, which both know.
 
@@ -130,4 +156,4 @@ $ tests/run-in-qgis.sh OUT      every tool and panel inside QGIS
 
 ## Credits
 
-Barnes, Lehman and Mulla (2014), Priority-Flood. Nobre et al. (2011), HAND. Zheng et al. (2018), synthetic rating curves. Bieger et al. (2015), bankfull equations. HAND data: NOAA Office of Water Prediction. Terrain: USGS 3D Elevation Program and NOAA NCEI. Roads, rivers and buildings: © OpenStreetMap contributors. State outlines: Natural Earth. Design rainfall: NOAA Atlas 14. Earthquakes and faults: USGS earthquake catalog and Quaternary Fault and Fold Database. Counties and population: U.S. Census Bureau. Land cover: National Land Cover Database, USGS and MRLC. Tool icons: QGIS.
+Barnes, Lehman and Mulla (2014), Priority-Flood. Nobre et al. (2011), HAND. Zheng et al. (2018), synthetic rating curves. Bieger et al. (2015), bankfull equations. HAND data: NOAA Office of Water Prediction. Terrain: USGS 3D Elevation Program and NOAA NCEI. Roads, rivers and buildings: © OpenStreetMap contributors. State outlines: Natural Earth. Design rainfall: NOAA Atlas 14. Rivers of the lower 48: HydroRIVERS (Lehner and Grill 2013). Earthquakes and faults: USGS earthquake catalog and Quaternary Fault and Fold Database. Counties and population: U.S. Census Bureau. Land cover: National Land Cover Database, USGS and MRLC. Tool icons: QGIS.

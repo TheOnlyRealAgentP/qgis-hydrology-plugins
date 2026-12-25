@@ -45,7 +45,7 @@ def osm(path, out, epsg):
                 continue
             where, cls = ('buildings', tag['building']) if house else ('water', 'water')
         elif e['type'] == 'node':
-            where, cls = 'places', tag.get('place') or tag.get('natural') or tag.get('amenity') or tag.get('tourism'); g = ogr.Geometry(ogr.wkbPoint); g.AddPoint_2D(e['lon'], e['lat'])
+            where, cls = 'places', tag.get('place') or tag.get('natural') or tag.get('amenity') or tag.get('tourism') or tag.get('waterway'); g = ogr.Geometry(ogr.wkbPoint); g.AddPoint_2D(e['lon'], e['lat'])
         else:
             pts = [(p['lon'], p['lat']) for p in e.get('geometry', []) if p]
             closed = len(pts) > 3 and pts[0] == pts[-1]
