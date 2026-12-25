@@ -23,8 +23,8 @@ class Thing(C.Structure):
 
 
 def library():
-    machine = platform.machine().lower(); arm = machine in ('aarch64', 'arm64')
-    if arm and hasattr(sys, 'getandroidapilevel'): return HERE / 'lib' / 'libdoom-arm64.so'
+    machine = platform.machine().lower()
+    if hasattr(sys, 'getandroidapilevel') and sys.maxsize > 2 ** 32: return HERE / 'lib' / 'libdoom-arm64.so'          # qTabGIS is an ARM app, also where the processor is an Intel one that translates it
     if sys.platform == 'linux' and machine in ('x86_64', 'amd64'): return HERE / 'lib' / 'libdoom-x86_64.so'
     raise OSError(f'There is no engine for {sys.platform} on {machine}. Build one with extras/doom/build.sh.')
 
@@ -66,4 +66,4 @@ class Engine:
 
     def close(self):
         if self.lib:
-            handle, self.lib, self.running = self.lib._handle, None, False; _ctypes.dlclose(handle)
+            self.lib.doom_close(); handle, self.lib, self.running = self.lib._handle, None, False; _ctypes.dlclose(handle)

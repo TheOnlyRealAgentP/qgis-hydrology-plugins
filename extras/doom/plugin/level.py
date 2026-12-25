@@ -159,4 +159,6 @@ def _distance(x, y, a, b):
 
 
 # A level is nowhere on earth: a flat grid of its own, in meters
-CRS = 'LOCAL_CS["Level grid (1 m = 32 map units)",LOCAL_DATUM["Level origin",0],UNIT["metre",1],AXIS["Easting",EAST],AXIS["Northing",NORTH]]'
+# A metre grid whose origin lies at 0° N, 0° E ("Null Island"). A purely local grid would do as well, but QGIS wants a way from every project to the globe (for its GPS panel) and complains when there is none.
+CRS = ('PROJCS["Level grid (1 m = 32 map units)",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],'
+       'PARAMETER["latitude_of_origin",0],PARAMETER["central_meridian",0],PARAMETER["scale_factor",1],PARAMETER["false_easting",0],PARAMETER["false_northing",0],UNIT["metre",1],AXIS["Easting",EAST],AXIS["Northing",NORTH]]')

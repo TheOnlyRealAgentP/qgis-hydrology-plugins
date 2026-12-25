@@ -6,7 +6,7 @@ from pathlib import Path
 from qgis.core import Qgis, QgsApplication
 from qgis.PyQt.QtCore import QElapsedTimer, Qt, QTimer
 from qgis.PyQt.QtGui import QAction, QIcon
-from qgis.PyQt.QtWidgets import QCheckBox, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QLabel, QMenu, QPushButton, QToolButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QCheckBox, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from . import engine as E
 from . import level as lv
@@ -25,9 +25,9 @@ def folder(): p = Path(QgsApplication.qgisSettingsDirPath()) / 'doom'; p.mkdir(p
 class DoomPanel(QWidget):
     def __init__(self, iface):
         super().__init__(); self.iface, self.engine, self.wad, self.map, self.owed, self.shown = iface, None, None, None, 0.0, 0; self.maps = {}
-        self.levels, self.skill, self.play, self.more = QComboBox(), QComboBox(), QPushButton('Play'), QToolButton(); self.skill.addItems(SKILLS); self.skill.setCurrentIndex(2)
+        self.levels, self.skill, self.play, self.more = QComboBox(), QComboBox(), QPushButton('Play'), QPushButton('More'); self.skill.addItems(SKILLS); self.skill.setCurrentIndex(2)
         self.levels.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); self.levels.setMinimumContentsLength(12)
-        menu = QMenu(self); self.more.setText('More'); self.more.setMenu(menu); self.more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(self); self.more.setMenu(menu)
         for n in range(1, 5): menu.addAction(f'Watch recorded game {n}', lambda n=n: self.demo(f'demo{n}'))
         menu.addSeparator(); menu.addAction('Open another WAD file…', self.other); menu.addAction('Back to Freedoom', lambda: self.open(E.WAD)); menu.addSeparator(); menu.addAction('About', self.about)
         self.on_map, self.follow = QCheckBox('Show the level on the map'), QCheckBox('Follow the player'); self.on_map.setChecked(True); self.screen, self.note = Screen(), QLabel(); self.note.setWordWrap(True)
@@ -111,6 +111,7 @@ class DoomPanel(QWidget):
         self.map_wanted(self.on_map.isChecked())
 
     def map_wanted(self, on):
+        self.maps = {n: m for n, m in self.maps.items() if m.alive()}      # the user may have closed the project
         if not on or not self.playing or not self.wad: self.map = None; return
         for name, m in self.maps.items():                                  # one level at a time
             if m.alive(): m.group.setItemVisibilityChecked(name == self.playing)

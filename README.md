@@ -110,6 +110,25 @@ Each one is drawn by a script in `maps/` from open data. `maps/get_data.sh` fetc
 | ![Zion Canyon trails](docs/images/UT-4-zion-canyon.jpg)<br>**UT-4** Zion Canyon trails ([script](maps/mountain.py)) | ![Design rainfall, 100-year 24-hour storm, Utah](docs/images/UT-5-utah-design-rainfall.jpg)<br>**UT-5** Design rainfall, 100-year 24-hour storm, Utah ([script](maps/state.py)) |
 | ![Land cover of Utah Valley](docs/images/UT-6-utah-valley-land-cover.jpg)<br>**UT-6** Land cover of Utah Valley ([script](maps/state.py)) |  |
 
+### Hydrology of Utah and North America
+
+| | |
+| --- | --- |
+| ![Provo River basin with its streams, gauges and heights](docs/images/HY-1-provo-river-basin.jpg)<br>**HY-1** Provo River basin, measured from 57 million cells ([script](maps/hydro_basin.py)) | ![What makes Utah flood: season and size of the 100-year flood at 158 gauges](docs/images/HY-2-floods-of-utah.jpg)<br>**HY-2** What makes Utah flood: snowmelt or summer storms, at 158 gauges ([script](maps/hydro_floods.py)) |
+| ![Travel time of water to the mouth of Provo Canyon](docs/images/HY-3-provo-travel-time.jpg)<br>**HY-3** Travel time to the mouth of Provo Canyon, with the unit hydrograph ([script](maps/hydro_basin.py)) | ![Wet ground in Heber Valley](docs/images/HY-4-heber-valley-wet-ground.jpg)<br>**HY-4** Wet ground in Heber Valley, and the hollows water can't leave ([script](maps/hydro_wet.py)) |
+| ![Runoff of North America on 986,463 river reaches](docs/images/HY-5-runoff-of-north-america.jpg)<br>**HY-5** Runoff of North America on 986,463 river reaches ([script](maps/hydro_rivers.py)) |  |
+
+These five are also the heavy test for the programs. [get_hydro.sh](maps/get_hydro.sh) fetches the terrain and the gauge records, `get_terrain.sh`, `get_data.sh` and `get_posters.sh` the rest.
+
+Travel time is the time each cell needs, added up along the way the water takes. The Rust engine walks the cells from the outlet up, so every cell is visited once:
+
+```python
+_, way = core.flow(ground, CELL, CELL)              # the way down from every cell
+hours = core.travel(way, length / speed / 3600)     # what that way adds up to
+```
+
+Each sheet carries its own check. The drainage areas on HY-1 differ from the published USGS areas by 1.8% at the middle of 16 gauges, and by 5.9% at most. The unit hydrograph on HY-3 gives back exactly the one inch of water that went in. The floods on HY-2 come from a Log-Pearson III fit in [hydro/stats.py](hydro/stats.py), which `tests/test_stats.py` compares with scipy. Peaks that the USGS marks as changed by dams, diversions or cities are left out.
+
 ### Posters
 
 | | |
@@ -159,6 +178,12 @@ In the 8-bit map every tile is chosen by the land cover and the heights inside i
 
 The letters on these sheets are shapes, so they look the same on a device that lacks the fonts. The fonts are in [maps/fonts](maps/fonts) with their licenses: TH Chakra Petch and TH Charmonman, Montserrat (SIL Open Font License), C059 and Z003 (URW, AGPL with an exception for documents).
 
+## Extra: Doom on the map
+
+![Doom in qTabGIS, with the level as a live map](docs/images/doom-qtabgis.jpg)
+
+[qDoom](extras/doom/README.md) runs the 1993 Doom engine in a QGIS panel, with the free levels of Freedoom. The level is a real map with floor heights, pools and doors, and you and the monsters move on it while you play. It is a plugin of its own and not part of the apps.
+
 ## Checked against
 
 ```
@@ -177,4 +202,4 @@ $ tests/run-in-qgis.sh OUT      every tool and panel inside QGIS
 
 ## Credits
 
-Barnes, Lehman and Mulla (2014), Priority-Flood. Nobre et al. (2011), HAND. Zheng et al. (2018), synthetic rating curves. Bieger et al. (2015), bankfull equations. HAND data: NOAA Office of Water Prediction. Terrain: USGS 3D Elevation Program and NOAA NCEI. Roads, rivers and buildings: © OpenStreetMap contributors. State outlines: Natural Earth. Design rainfall: NOAA Atlas 14. Rivers of the lower 48: HydroRIVERS (Lehner and Grill 2013). Earthquakes and faults: USGS earthquake catalog and Quaternary Fault and Fold Database. Counties and population: U.S. Census Bureau. Land cover: National Land Cover Database, USGS and MRLC. Tool icons: QGIS.
+Barnes, Lehman and Mulla (2014), Priority-Flood. Nobre et al. (2011), HAND. Zheng et al. (2018), synthetic rating curves. Bieger et al. (2015), bankfull equations. HAND data: NOAA Office of Water Prediction. Terrain: USGS 3D Elevation Program and NOAA NCEI. Roads, rivers and buildings: © OpenStreetMap contributors. State outlines: Natural Earth. Design rainfall: NOAA Atlas 14. Rivers: HydroRIVERS (Lehner and Grill 2013). Stream gauges and yearly peaks: USGS National Water Information System. Wetness index: Beven and Kirkby (1979). Travel time: Maidment and others (1996). Earthquakes and faults: USGS earthquake catalog and Quaternary Fault and Fold Database. Counties and population: U.S. Census Bureau. Land cover: National Land Cover Database, USGS and MRLC. Tool icons: QGIS.

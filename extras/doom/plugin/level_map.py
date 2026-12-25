@@ -58,7 +58,7 @@ def memory(kind, name, *fields):
 
 
 def style_live(player, monsters, route):
-    s = QgsMarkerSymbol.createSimple({'name': 'arrowhead_filled', 'color': '#1971c2', 'size': '6', 'outline_color': 'white', 'outline_width': '0.4'}); s.symbolLayer(0).setDataDefinedProperty(QgsSymbolLayer.Property.Angle, QgsProperty.fromExpression('-"angle"'))
+    s = QgsMarkerSymbol.createSimple({'name': 'filled_arrowhead', 'color': '#1971c2', 'size': '6', 'outline_color': 'white', 'outline_width': '0.4'}); s.symbolLayer(0).setDataDefinedProperty(QgsSymbolLayer.Property.Angle, QgsProperty.fromExpression('-"angle"'))
     player.setRenderer(QgsSingleSymbolRenderer(s))
     monsters.setRenderer(categories('alive', [(1, QgsMarkerSymbol.createSimple({'name': 'circle', 'color': '#e03131', 'size': '2.4', 'outline_color': 'white', 'outline_width': '0.25'}), 'Monster'),
                                               (0, QgsMarkerSymbol.createSimple({'name': 'cross2', 'color': '#495057', 'size': '1.8', 'outline_color': '#495057', 'outline_width': '0.35'}), 'Defeated')]))
@@ -76,10 +76,13 @@ class LevelMap:
         self.route = memory('LineString', 'Route', ('seconds', r)); self.monsters = memory('Point', 'Monsters now', ('alive', i), ('health', i), ('name', QMetaType.Type.QString)); self.player = memory('Point', 'Player', ('angle', r), ('health', i))
         style_live(self.player, self.monsters, self.route); layers = [self.player, self.monsters, self.route, self.things, self.walls, self.pools, self.floor]
         if not all(l.isValid() for l in layers): raise RuntimeError('The layers of the level could not be opened.')
-        project = QgsProject.instance(); fresh = not project.mapLayers(); project.addMapLayers(layers, False); group = self.group = project.layerTreeRoot().insertGroup(0, f'{name} {self.level.title}'.strip())
+        project = QgsProject.instance()
+        if not project.mapLayers() or not project.crs().isValid(): project.setCrs(crs())
+        if project.crs() != crs():
+            for l in layers: l.setCrs(QgsCoordinateReferenceSystem())         # beside somebody's own map: drawn at its plain numbers
+        project.addMapLayers(layers, False); group = self.group = project.layerTreeRoot().insertGroup(0, f'{name} {self.level.title}'.strip())
         for l in layers: group.addLayer(l).setExpanded(l is self.pools)
         group.findLayer(self.things.id()).setItemVisibilityChecked(False)      # the live ones are shown
-        if fresh or not project.crs().isValid(): project.setCrs(crs())
         self.ids = [l.id() for l in layers]; self.zoom()
 
     def alive(self): return all(QgsProject.instance().mapLayer(i) for i in self.ids[:3])
@@ -98,6 +101,7 @@ class LevelMap:
 
     def show(self, info, things, follow):
         if not self.alive(): return False
+        if self.iface.mapCanvas().isDrawing(): return True                       # each change starts the drawing over: on a slow device it would never get to its end
         at = QgsPointXY(info.x / lv.M, info.y / lv.M); f = QgsFeature(self.player.fields()); f.setGeometry(QgsGeometry.fromPointXY(at)); f.setAttributes([info.angle, info.health]); put(self.player, [f]); out = []
         for t in things:
             if t.monster:

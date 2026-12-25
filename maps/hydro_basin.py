@@ -141,6 +141,9 @@ def frame():
     return QgsRectangle(472500, 4478500, 472500, 4478500).buffered(28000)
 
 
+def percent(v): return '0.0%' if abs(v) < 0.05 else f'{v:+.1f}%'
+
+
 def tops(g, apart=3500):
     """The highest named peaks of the basin, not too close together."""
     ds = ogr.Open(str(H / 'provo_osm.gpkg')); b = ogr.Open(str(g)); f = next(iter(b.GetLayer('basin'))); area = f.GetGeometryRef().Buffer(700); have = []
@@ -182,7 +185,7 @@ def basin(say, out):
         sources=['Terrain: USGS 3D Elevation Program, 1/3 arc-second. Gauges: USGS National Water Information System. Lakes, roads, towns, peaks: © OpenStreetMap contributors.'], seal=False), box, 'HY-1 Provo River basin', paper='ANSI D (34 × 22 in)', scale=120000)
     y = b.bottom - b.spare + 1.5 * b.k; w = b.side - 8 * b.k; c, place = chart(b, 'Share of the basin above each height', y, 27, x_range=(0, 100), y_range=(4000, 12000), xname='Percent of the basin that is higher', yname='Feet', yticks=[(v, f'{v:,}') for v in range(4000, 12001, 2000)])
     c.area([(0, 4000), *above[::-1], (100, 4000)], '#d8cfc0').line(above, '#7a1f3d', 0.5).line([(50, 4000), (50, mid)], '#1a1a1a', 0.2, '1,1').dots([(50, mid)], '#1a1a1a').say(f'Half lies above {mid:,.0f} ft', 50, mid, dx=1.2, dy=-1.2); y = c.put(b, *place) + 2.5 * b.k
-    y = table(b, 'Drainage areas, checked', ['No.', 'Gauge', 'USGS, mi²', 'Here, mi²', 'Difference'], [(q['n'], q['name'], f'{q["usgs"]:,.1f}', f'{q["mine"]:,.1f}', f'{100 * (q["mine"] / q["usgs"] - 1):+.1f}%') for q in m['gauges']], [0.07, 0.47, 0.16, 0.15, 0.15], y, 5.7); say('left in the panel, mm', round(b.bottom - y, 1))
+    y = table(b, 'Drainage areas, checked', ['No.', 'Gauge', 'USGS, mi²', 'Here, mi²', 'Difference'], [(q['n'], q['name'], f'{q["usgs"]:,.1f}', f'{q["mine"]:,.1f}', percent(100 * (q["mine"] / q["usgs"] - 1))) for q in m['gauges']], [0.07, 0.47, 0.16, 0.15, 0.15], y, 5.7); say('left in the panel, mm', round(b.bottom - y, 1))
     return done(b, prj, box, 'HY-1', 'provo-river-basin', out, say)
 
 

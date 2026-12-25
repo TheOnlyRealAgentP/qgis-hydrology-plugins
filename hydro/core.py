@@ -24,7 +24,8 @@ def _load():
     machine = {'amd64': 'x86_64', 'arm64': 'aarch64'}.get(platform.machine().lower(), platform.machine().lower())
     system = 'android' if hasattr(sys, 'getandroidapilevel') or sys.platform == 'android' else platform.system().lower()
     name = {'windows': 'hydrocore.dll', 'darwin': 'libhydrocore.dylib'}.get(system, 'libhydrocore.so')
-    for path in (os.path.join(here, f'{system}-{machine}', name), name):      # beside this file, or inside the app
+    kinds = [f'{system}-{machine}'] + ['android-aarch64'] * (system == 'android')     # an Intel device runs the ARM app and its libraries
+    for path in (*(os.path.join(here, k, name) for k in kinds), name):        # beside this file, or inside the app
         try:
             lib = ctypes.CDLL(path)
             if lib.hc_version() == 1:

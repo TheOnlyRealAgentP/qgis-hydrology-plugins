@@ -2,6 +2,13 @@
 #undef exit
 #undef system
 #undef atexit
+#undef malloc
+#undef calloc
+#undef realloc
+#undef strdup
+#undef free
+#undef fopen
+#undef fclose
 #include <setjmp.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -33,11 +40,33 @@ char host_folder[1024] = ".";                 // settings and saved games
 static struct { int down; unsigned char key; } queue[256];
 static unsigned head = 0, tail = 0;
 
+// what the engine holds: memory with a header in front, and open files
+typedef struct block { struct block *next, *before; size_t size; size_t pad; } block;
+static block all = {&all, &all, 0, 0};
+static FILE *files[64];
+void *host_malloc(size_t n) {
+  block *b = malloc(sizeof(block) + n); if (!b) return NULL;
+  b->size = n; b->next = all.next; b->before = &all; all.next->before = b; all.next = b; return b + 1;
+}
+void *host_calloc(size_t n, size_t each) { if (each && n > (size_t) -1 / 2 / each) return NULL; void *p = host_malloc(n * each); if (p) memset(p, 0, n * each); return p; }
+void host_free(void *p) { if (!p) return; block *b = (block *) p - 1; b->next->before = b->before; b->before->next = b->next; free(b); }
+void *host_realloc(void *p, size_t n) {
+  if (!p) return host_malloc(n);
+  void *q = host_malloc(n); if (!q) return NULL;
+  size_t had = ((block *) p - 1)->size; memcpy(q, p, had < n ? had : n); host_free(p); return q;
+}
+char *host_strdup(const char *s) { size_t n = strlen(s) + 1; char *p = host_malloc(n); if (p) memcpy(p, s, n); return p; }
+FILE *host_fopen(const char *name, const char *mode) { FILE *f = fopen(name, mode); for (int i = 0; f && i < 64; i++) if (!files[i]) { files[i] = f; break; } return f; }
+int host_fclose(FILE *f) { for (int i = 0; i < 64; i++) if (files[i] == f) files[i] = NULL; return fclose(f); }
+
 // engine -> host. exit() and I_Error() come here (see build.sh): the game ends, the app does not.
 __attribute__((noreturn)) void host_exit(int code) { if (!message[0]) snprintf(message, sizeof message, "the game ended (%d)", code); alive = 0; if (inside) longjmp(out, 1); for (;;) sleep(1); }
 void host_error(const char *text) { snprintf(message, sizeof message, "%s", text); }
 void DG_Init() {}
-void DG_DrawFrame() { frames++; }
+void DG_DrawFrame() {
+    for (int i = 0; i < DOOMGENERIC_RESX * DOOMGENERIC_RESY; i++) DG_ScreenBuffer[i] |= 0xff000000u;          // opaque: Qt's ARM code reads the fourth byte even where a format has none
+    frames++;
+}
 void DG_SleepMs(uint32_t ms) { usleep(ms * 1000); }
 uint32_t DG_GetTicksMs() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint32_t) (t.tv_sec * 1000 + t.tv_nsec / 1000000); }
 void DG_SetWindowTitle(const char *title) { (void) title; }
@@ -48,13 +77,15 @@ API int doom_start(const char *folder, int argc, char **argv) {
   if (alive) return 1;
   snprintf(host_folder, sizeof host_folder, "%s", folder);
   static char *kept[32]; if (argc > 31) argc = 31;
-  for (int i = 0; i < argc; i++) kept[i] = strdup(argv[i]);
+  for (int i = 0; i < argc; i++) kept[i] = host_strdup(argv[i]);
   message[0] = 0; inside = 1; alive = 1;
   if (setjmp(out) == 0) doomgeneric_Create(argc, kept);
   inside = 0; singletics = 1;                                              // one call, one step: the host has the clock
   key_prevweapon = '['; key_nextweapon = ']';
   return alive;
 }
+// The end: gives back what the engine still holds. Its variables are stale after this, so the host unloads the library.
+API void doom_close() { alive = 0; while (all.next != &all) host_free(all.next + 1); for (int i = 0; i < 64; i++) if (files[i]) { fclose(files[i]); files[i] = NULL; } DG_ScreenBuffer = NULL; }
 // One step of the game (35 in a second). turn: how far to turn this step, positive is to the right.
 API int doom_tick(int turn) {
   if (!alive) return 0;

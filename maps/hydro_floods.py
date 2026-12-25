@@ -55,11 +55,12 @@ def three(v):
 
 def frequency(b, s, name, x, y, w, h):
     """One river's own frequency curve: every peak, the fitted line and its 90% limits."""
-    k = b.k; z = lambda t: NormalDist().inv_cdf(1 - 1 / t); f = s['fit']; years = [1.05, 1.2, 1.5, 2, 3, 5, 10, 20, 35, 50, 75, 100, 150, 200]; curve = [(z(t), f.flow(t)) for t in years]; lim = [f.limits(t) for t in years]; back, peaks = f.plotting()
-    dots = [(z(t), q) for t, q in zip(back, peaks) if t > 1.02]; every = [q for _, q in dots] + [v for a in lim for v in a if v > 0] + [q for _, q in curve]; lo, hi = 10 ** math.floor(math.log10(max(min(every), max(every) / 1e4))), 10 ** math.ceil(math.log10(max(every)))
+    k = b.k; z = lambda t: NormalDist().inv_cdf(1 - 1 / t); f = s['fit']; years = [1.01, 1.02, 1.05, 1.1, 1.2, 1.5, 2, 3, 5, 10, 20, 35, 50, 75, 100, 150, 200]; back, peaks = f.plotting()
+    dots = [(z(t), q) for t, q in zip(back, peaks) if t > 1.012]; least = min(q for _, q in dots) * 0.6; years = [t for t in years if f.flow(t) > least]      # with low outliers set aside the curve ends where they begin
+    curve = [(z(t), f.flow(t)) for t in years]; lim = [f.limits(t) for t in years]; every = [q for _, q in dots] + [v for a in lim for v in a if v > 0] + [q for _, q in curve]; lo, hi = 10 ** math.floor(math.log10(max(min(every), max(every) / 1e4))), 10 ** math.ceil(math.log10(max(every)))
     b.box(x, y, w, h, 0.25, '#ffffff'); b.text(name, x + 2 * k, y + 1.4 * k, w - 4 * k, 4 * k, 6.6, True); b.text(f'{s["area"]:,.0f} mi², {s["years"]} yearly peaks. {s["storm"]:.0f}% came in July to October.', x + 2 * k, y + 5 * k, w - 4 * k, 3 * k, 5.4, color='#555555')
-    c = Chart(w - 3 * k, h - 9.5 * k, (z(1.05), z(200)), (lo, hi), ylog=True, unit=k, xticks=[(z(t), f'{t}') for t in (1.25, 2, 5, 10, 25, 50, 100, 200)], xname='Return period, years', yname='Peak flow, ft³/s', left=11); tone = color_of(s['storm'])
-    c.area([(z(t), a) for t, (a, _) in zip(years, lim)] + [(z(t), v) for t, (_, v) in list(zip(years, lim))[::-1]], tone, 0.16).dots(dots, tone, 0.6, 0.85).line(curve, tone, 0.55).line([(z(100), lo), (z(100), s['q100'])], '#1a1a1a', 0.18, '1,1').say(three(s['q100']), z(100), s['q100'], dx=-1.0, dy=-1.6, anchor='end', bold=True); c.put(b, x + 1.5 * k, y + 8.2 * k)
+    c = Chart(w - 3 * k, h - 9.5 * k, (z(1.01), z(200)), (lo, hi), ylog=True, unit=k, xticks=[(z(t), f'{t}') for t in (1.05, 1.25, 2, 5, 10, 25, 100)], xname='Return period, years', yname='Peak flow, ft³/s', left=11); tone = color_of(s['storm'])
+    c.area([(z(t), a) for t, (a, _) in zip(years, lim)] + [(z(t), v) for t, (_, v) in list(zip(years, lim))[::-1]], tone, 0.16).dots(dots, tone, 0.6, 0.85).line(curve, tone, 0.55).line([(z(100), lo), (z(100), s['q100'])], '#1a1a1a', 0.18, '1,1').say(three(s['q100']), z(100), lo, dx=-1.0, dy=-1.4, anchor='end', bold=True); c.put(b, x + 1.5 * k, y + 8.2 * k)
 
 
 def floods(say, out):
