@@ -23,7 +23,7 @@ class Screen(QWidget):
         super().__init__(parent)
         self.engine, self.text, self.turn, self.menu = None, 'Choose a level and press Play', 0.0, False
         self.held, self.fingers, self.touch, self.mouse = {}, {}, False, None
-        self.setMinimumSize(320, 200); self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMinimumSize(200, 125); self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus); self.setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents); self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
 
     # --- picture ----------------------------------------------------------------------------------------------

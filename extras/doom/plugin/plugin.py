@@ -26,13 +26,13 @@ class DoomPanel(QWidget):
     def __init__(self, iface):
         super().__init__(); self.iface, self.engine, self.wad, self.map, self.owed, self.shown = iface, None, None, None, 0.0, 0; self.maps = {}
         self.levels, self.skill, self.play, self.more = QComboBox(), QComboBox(), QPushButton('Play'), QPushButton('More'); self.skill.addItems(SKILLS); self.skill.setCurrentIndex(2)
-        self.levels.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); self.levels.setMinimumContentsLength(12)
+        self.levels.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); self.levels.setMinimumContentsLength(5); self.skill.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); self.skill.setMinimumContentsLength(4)     # room for the map on a small screen
         menu = QMenu(self); self.more.setMenu(menu)
         for n in range(1, 5): menu.addAction(f'Watch recorded game {n}', lambda n=n: self.demo(f'demo{n}'))
         menu.addSeparator(); menu.addAction('Open another WAD file…', self.other); menu.addAction('Back to Freedoom', lambda: self.open(E.WAD)); menu.addSeparator(); menu.addAction('About', self.about)
-        self.on_map, self.follow = QCheckBox('Show the level on the map'), QCheckBox('Follow the player'); self.on_map.setChecked(True); self.screen, self.note = Screen(), QLabel(); self.note.setWordWrap(True)
-        top, low, box = QHBoxLayout(), QHBoxLayout(), QVBoxLayout(self); top.addWidget(self.levels, 1)
-        for w in (self.skill, self.play, self.more): top.addWidget(w)
+        self.on_map, self.follow = QCheckBox('Show on the map'), QCheckBox('Follow the player'); self.on_map.setChecked(True); self.screen, self.note = Screen(), QLabel(); self.note.setWordWrap(True)
+        top, low, box = QHBoxLayout(), QHBoxLayout(), QVBoxLayout(self); top.addWidget(self.levels, 3)
+        top.addWidget(self.skill, 2); top.addWidget(self.play); top.addWidget(self.more)
         low.addWidget(self.on_map); low.addWidget(self.follow); low.addStretch(1); box.addLayout(top); box.addWidget(self.screen, 1); box.addWidget(self.note); box.addLayout(low); box.setContentsMargins(4, 4, 4, 4)
         self.clock, self.timer = QElapsedTimer(), QTimer(self); self.timer.setTimerType(Qt.TimerType.PreciseTimer); self.timer.setInterval(1000 // E.STEPS); self.timer.timeout.connect(self.tick)
         self.play.clicked.connect(self.toggle); self.screen.pressed.connect(self.toggle); self.on_map.toggled.connect(self.map_wanted); self.open(E.WAD)
