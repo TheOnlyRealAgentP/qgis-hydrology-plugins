@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import numpy as np
 
-from .hydro import net
+from .hydro import net, stats
 from .hydro.net import Stopped, Trouble
 
 HAND = 'https://ciroh-owp-hand-fim.s3.amazonaws.com/'                         # NOAA OWP HAND, hosted by CIROH, open to everyone
@@ -22,7 +22,8 @@ RIVERS = 'https://maps.water.noaa.gov/server/rest/services/reference/static_nwm_
 FORECAST = 'https://storage.googleapis.com/national-water-model/'
 PAST = 'https://noaa-nwm-retrospective-3-0-pds.s3.amazonaws.com/CONUS/netcdf/CHRTOUT/'
 FIRST_DAY, LAST_DAY = datetime.date(1979, 2, 1), datetime.date(2023, 1, 31)   # what the look back in time covers
-YEARS = (2, 5, 10, 25, 50)
+KNOWN = (2, 5, 10, 25, 50)                               # what NOAA publishes
+YEARS = (1, *KNOWN, 100, 200, 500)                        # the others lie on the same curve
 CFS = 0.028316846592
 PARTS = re.compile(r'branches/\d+/(rem_zeroed_masked|gw_catchments_reaches_filtered_addedAttributes)_\d+\.tif$')
 TABLES = re.compile(r'branches/\d+/hydroTable_\d+\.csv$')
@@ -193,22 +194,34 @@ def past(day, hour=None):
 
 
 def rare(huc, years, say=lambda s: None, stop=lambda: False):
-    """{feature_id: m3/s} of the flood each river passes once in so many years on average, from NOAA's river lines."""
+    """{feature_id: m3/s} of the flood each river passes once in so many years on average, from NOAA's river lines.
+
+    NOAA gives 2 to 50 years (Log-Pearson III, after Bulletin 17C). The 1, 100, 200 and 500-year floods are read off the same curve; the
+    model behind it has 44 years of flows, so the largest ones are rough.
+    """
     if years not in YEARS:
         raise Trouble(f'Choose {", ".join(map(str, YEARS[:-1]))} or {YEARS[-1]} years.')
-    say(f'Looking up the {years}-year flood of every river'); out, at, field = {}, 0, f'rf_{years}_0_17c'
-    while True:
-        d = net.get_json(RIVERS, dict(where=f"huc6='{check(huc)[:6]}'", outFields=f'feature_id,{field}', returnGeometry='false', orderByFields='feature_id', resultOffset=at, resultRecordCount=2000, f='json'), stop)
-        rows = d.get('features', []); at += len(rows)
-        for r in rows:
-            q = r['attributes'].get(field)
-            if q is not None and q >= 0:
-                out[int(r['attributes']['feature_id'])] = q * CFS
-        if not rows or not d.get('exceededTransferLimit'):
-            break
+    say(f'Looking up the {years}-year flood of every river'); rows = _rivers(check(huc)[:6], (years,) if years in KNOWN else KNOWN, stop)
+    if years in KNOWN:
+        out = {i: q[0] * CFS for i, q in rows.items() if q[0] is not None and q[0] >= 0}
+    else:
+        ids = list(rows); q = np.array([[np.nan if v is None else v for v in rows[i]] for i in ids], float).reshape(-1, len(KNOWN)); some = np.isfinite(q).any(1)
+        flow = stats.extend(dict(zip(KNOWN, q.T)), years); out = {i: float(f) * CFS for i, f, s in zip(ids, flow, some) if s}
     if not out:
         raise Trouble('NOAA has no flood sizes for the rivers here.')
     return out
+
+
+def _rivers(huc6, years, stop):
+    """{feature_id: [cubic feet per second for each period]}"""
+    out, at, fields = {}, 0, [f'rf_{y}_0_17c' for y in years]
+    while True:
+        d = net.get_json(RIVERS, dict(where=f"huc6='{huc6}'", outFields=','.join(['feature_id', *fields]), returnGeometry='false', orderByFields='feature_id', resultOffset=at, resultRecordCount=2000, f='json'), stop)
+        rows = d.get('features', []); at += len(rows)
+        for r in rows:
+            out[int(r['attributes']['feature_id'])] = [r['attributes'].get(f) for f in fields]
+        if not rows or not d.get('exceededTransferLimit'):
+            return out
 
 
 def write_flows(path, flows):

@@ -1,6 +1,6 @@
 [general]
 name=HAND Flood Modeler
-version=0.2.0
+version=0.3.0
 qgisMinimumVersion=3.40
 qgisMaximumVersion=4.99
 supportsQt6=True
@@ -13,3 +13,7 @@ tags=hydrology,flood,HAND,inundation,rating curve,National Water Model,FIMserv
 icon=icon.svg
 hasProcessingProvider=yes
 experimental=False
+homepage=https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins
+tracker=https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins/issues
+repository=https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins
+changelog=0.3.0: Floods of 1, 2, 5, 10, 25, 50, 100, 200 and 500 years. The panel fits phones and small windows. The fast engine now runs on Windows and macOS too.

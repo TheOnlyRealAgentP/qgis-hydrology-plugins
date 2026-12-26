@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugins>
+  <pyqgis_plugin name="Bathymetry" version="0.3.0">
+    <description>River and lake beds from soundings, estimated channels, storage curves, survey change and cross sections</description>
+    <about>Turns sonar or survey points into a bed surface that follows the bends of the river, cuts an estimated channel into terrain where there is no survey, works out storage for every water level, compares two surveys, and draws cross sections with area, hydraulic radius and Manning flow. Bankfull size from Bieger et al. (2015).</about>
+    <version>0.3.0</version>
+    <qgis_minimum_version>3.40</qgis_minimum_version>
+    <qgis_maximum_version>4.99</qgis_maximum_version>
+    <supports_qt6>True</supports_qt6>
+    <homepage>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins</homepage>
+    <tracker>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins/issues</tracker>
+    <repository>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins</repository>
+    <changelog>0.3.0: The panel fits phones and small windows. The fast engine now runs on Windows and macOS too.</changelog>
+    <category>Raster</category>
+    <tags>hydrology,bathymetry,soundings,river,reservoir,cross section,Manning,storage,sediment</tags>
+    <author_name>Harrison Stewart</author_name>
+    <uploaded_by>Harrison Stewart</uploaded_by>
+    <file_name>bathymetry.zip</file_name>
+    <download_url>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins/releases/download/v0.3.0/bathymetry.zip</download_url>
+    <icon>https://raw.githubusercontent.com/TheOnlyRealAgentP/qgis-hydrology-plugins/main/plugins/bathymetry/icon.svg</icon>
+    <update_date>2026-12-25</update_date>
+    <experimental>False</experimental>
+    <deprecated>False</deprecated>
+  </pyqgis_plugin>
+  <pyqgis_plugin name="HAND Flood Modeler" version="0.3.0">
+    <description>Flood maps from terrain with Height Above Nearest Drainage (HAND)</description>
+    <about>Easy mode: tap your river, choose how much water, and get a flood map from NOAA's public data. No key or sign-in is needed. Pro mode: every setting, step by step. Turns an elevation raster into streams, catchments, HAND and synthetic rating curves, then into flood depth for any flow or stage. Downloads NOAA Office of Water Prediction HAND data and National Water Model flows, or reads the folders and discharge files FIMserv makes. A live slider shows the flood rise on the map.</about>
+    <version>0.3.0</version>
+    <qgis_minimum_version>3.40</qgis_minimum_version>
+    <qgis_maximum_version>4.99</qgis_maximum_version>
+    <supports_qt6>True</supports_qt6>
+    <homepage>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins</homepage>
+    <tracker>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins/issues</tracker>
+    <repository>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins</repository>
+    <changelog>0.3.0: Floods of 1, 2, 5, 10, 25, 50, 100, 200 and 500 years. The panel fits phones and small windows. The fast engine now runs on Windows and macOS too.</changelog>
+    <category>Raster</category>
+    <tags>hydrology,flood,HAND,inundation,rating curve,National Water Model,FIMserv</tags>
+    <author_name>Harrison Stewart</author_name>
+    <uploaded_by>Harrison Stewart</uploaded_by>
+    <file_name>hand_modeler.zip</file_name>
+    <download_url>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins/releases/download/v0.3.0/hand_modeler.zip</download_url>
+    <icon>https://raw.githubusercontent.com/TheOnlyRealAgentP/qgis-hydrology-plugins/main/plugins/hand_modeler/icon.svg</icon>
+    <update_date>2026-12-25</update_date>
+    <experimental>False</experimental>
+    <deprecated>False</deprecated>
+  </pyqgis_plugin>
+  <pyqgis_plugin name="Engineering Map Sheet" version="0.3.0">
+    <description>Turns the map on screen into a finished engineering sheet with one button</description>
+    <about>Lays out a full sheet from the current view, in one of eight drawing styles: border and coordinate ticks, legend, north arrow, scale bars at a standard engineering scale, notes, coordinate system, sources, revision table, title block, and a blank space for a seal. The result is an ordinary QGIS print layout, so everything can still be changed.</about>
+    <version>0.3.0</version>
+    <qgis_minimum_version>3.40</qgis_minimum_version>
+    <qgis_maximum_version>4.99</qgis_maximum_version>
+    <supports_qt6>True</supports_qt6>
+    <homepage>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins</homepage>
+    <tracker>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins/issues</tracker>
+    <repository>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins</repository>
+    <changelog>0.3.0: Eight drawing styles: Classic, Plan sheet, Blueprint, Topographic, Flood study, Model output, Night operations and Report figure.</changelog>
+    <category>Layout</category>
+    <tags>layout,map sheet,title block,engineering,print,PDF,template</tags>
+    <author_name>Harrison Stewart</author_name>
+    <uploaded_by>Harrison Stewart</uploaded_by>
+    <file_name>map_sheet.zip</file_name>
+    <download_url>https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins/releases/download/v0.3.0/map_sheet.zip</download_url>
+    <icon>https://raw.githubusercontent.com/TheOnlyRealAgentP/qgis-hydrology-plugins/main/plugins/map_sheet/icon.svg</icon>
+    <update_date>2026-12-25</update_date>
+    <experimental>False</experimental>
+    <deprecated>False</deprecated>
+  </pyqgis_plugin>
+</plugins>

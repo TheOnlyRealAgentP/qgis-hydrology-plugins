@@ -1,0 +1,36 @@
+"""The water depths of the atlas: nine floods for every place, cut to its map, in meters.
+
+    atlas_floods.py PLACES...
+Takes the flows of atlas_flows.py and floods NOAA's HAND terrain with them, the same way the plugin does. What is newer than the flows is kept.
+"""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); D = Path(os.environ['ATLAS']) / 'data'
+from osgeo import gdal                                                                # noqa: E402
+
+from maps.atlas_places import PLACES, YEARS, box                                      # noqa: E402
+from plugins.hand_modeler import model, noaa                                          # noqa: E402
+
+gdal.UseExceptions()
+
+
+def main():
+    for key in sys.argv[1:] or PLACES:
+        p = PLACES[key]; since = (D / f'flows-{key}.json').stat().st_mtime; flows = {int(k): v for k, v in json.loads((D / f'flows-{key}.json').read_text()).items()}
+        for huc in p.hucs:
+            t = time.time(); todo = [y for y in YEARS if not (g := D / f'{key}-{huc}-{y}.tif').exists() or g.stat().st_mtime < since]
+            if not todo: continue
+            f = str(D / 'huc' / huc); noaa.download(huc, f); tab = model.ratings(f); ids = [i for i in model.features(tab) if i in flows]
+            for y in todo:
+                tmp = str(D / f'tmp-{key}-{huc}.tif'); out = str(D / f'{key}-{huc}-{y}.tif'); k = YEARS.index(y); r = model.noaa_flood(f, tmp, {i: flows[i][k] for i in ids}, None, tab)
+                gdal.Warp(out + '.part', tmp, format='GTiff', dstSRS=f'EPSG:{p.epsg}', outputBounds=box(p), xRes=5, yRes=5, resampleAlg='near', multithread=True, creationOptions=['COMPRESS=DEFLATE', 'TILED=YES']).Close()
+                os.rename(out + '.part', out); os.remove(tmp); print(key, huc, y, 'years', round(r['area_km2'], 1), 'km2', round(time.time() - t), 's', flush=True)
+    print('FLOODS DONE')
+
+
+if __name__ == '__main__':
+    main()

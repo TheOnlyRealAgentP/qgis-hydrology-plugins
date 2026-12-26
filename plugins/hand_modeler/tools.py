@@ -189,13 +189,13 @@ class FlowsTool(Tool):
     HOW = ('highest', 'average', 'lowest')
     help = ('Writes the flow of every river in a watershed to a CSV with feature_id and discharge in m³/s, the file FIMserv makes and the flood tool reads.\n\n'
             'Flows come from the National Water Model: its newest forecast, its present conditions, or its run over 1979 to January 2023. Only the flow part of its files is read, about 2 MB for each hour. '
-            'Floods that come once in 2, 5, 10, 25 or 50 years come from NOAA\'s river lines.\n\nAll of it is public. No key or sign-in is needed. Lower 48 states only.')
+            'Floods that come once in 2 to 50 years come from NOAA\'s river lines; those of 1, 100, 200 and 500 years are read off the same curve and are rougher.\n\nAll of it is public. No key or sign-in is needed. Lower 48 states only.')
 
     def inputs(self):
         return [QgsProcessingParameterFile('FOLDER', 'Watershed folder', Qgis.ProcessingFileParameterBehavior.Folder),
                 QgsProcessingParameterEnum('SOURCE', 'Flows of', list(self.SOURCES), defaultValue=0),
                 QgsProcessingParameterDateTime('WHEN', 'Past day or hour (UTC)', Qgis.ProcessingDateTimeParameterDataType.DateTime, None, True),
-                QgsProcessingParameterEnum('YEARS', 'Once in', [f'{y} years' for y in noaa.YEARS], defaultValue=4),
+                QgsProcessingParameterEnum('YEARS', 'Once in', [f'{y} year{"s" * (y > 1)}' for y in noaa.YEARS], defaultValue=noaa.YEARS.index(50)),
                 QgsProcessingParameterEnum('HOW', 'Over all the hours, use the', [h + ' flow' for h in self.HOW], defaultValue=0),
                 advanced(number('ORDER', 'Leave out streams below this stream order', 1, 1, 12, whole=True)), advanced(number('TIMES', 'Multiply the flows by', 1.0, 0.001, 1000)),
                 QgsProcessingParameterFileDestination('FLOWS', 'Flows', 'CSV files (*.csv)')]
@@ -237,6 +237,8 @@ def get_flows(huc, ids, source, day, hour, years, how, say, progress, stop, tell
         q = noaa.rare(huc, years, say, stop); q = {i: v for i, v in q.items() if i in ids}
         if not q:
             raise Trouble('NOAA has no flood sizes for the rivers here.')
+        if years not in noaa.KNOWN:
+            tell('NOAA publishes floods of 2 to 50 years. This one is read off the same curve' + (', from 44 years of flows, so it is rough.' if years > 50 else '.'))
         return q
     if source in (3, 4):
         if day is None:

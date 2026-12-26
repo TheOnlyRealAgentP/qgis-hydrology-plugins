@@ -58,7 +58,7 @@ def tools(iface, processing, root, out, say, grab, hand, p):
     from plugins.hand_modeler import noaa as source
     from qgis.PyQt.QtCore import QDateTime
     r = processing.run('hand:download', dict(HUC='07070006', RELEASE=0, FOLDER=str(out / 'w'))); say(r); f = r['FOLDER']
-    for k, extra in enumerate((dict(SOURCE=2), dict(SOURCE=5, YEARS=0), dict(SOURCE=4, WHEN=QDateTime.fromString('2018-08-28T12:00:00', 'yyyy-MM-ddTHH:mm:ss')), dict(SOURCE=5, YEARS=4, ORDER=4))):
+    for k, extra in enumerate((dict(SOURCE=2), dict(SOURCE=5, YEARS=1), dict(SOURCE=4, WHEN=QDateTime.fromString('2018-08-28T12:00:00', 'yyyy-MM-ddTHH:mm:ss')), dict(SOURCE=5, YEARS=5, ORDER=4), dict(SOURCE=5, YEARS=0), dict(SOURCE=5, YEARS=8))):
         q = processing.run('hand:flows', dict(FOLDER=f, HOW=0, FLOWS=str(out / f'q{k}.csv'), **extra)); d = processing.run('hand:noaa', dict(FOLDER=f, FLOWS=q['FLOWS'], DEPTH=str(out / f'd{k}.tif')))
         say(extra, len(open(q['FLOWS']).readlines()) - 1, 'rivers', os.path.getsize(d['DEPTH'])); assert QgsRasterLayer(d['DEPTH']).isValid()
     for name, bad in (('hand:download', dict(HUC='12', RELEASE=0, FOLDER=str(out))), ('hand:download', dict(RELEASE=0, FOLDER=str(out))), ('hand:flows', dict(FOLDER=str(out / 'profile'), SOURCE=2, FLOWS=str(out / 'x.csv'))),
@@ -107,8 +107,30 @@ def phone(iface, processing, root, out, say, grab, hand, p):
     say('window', w.width(), w.height())
     for m in (bathymetry, map_sheet):
         q = m.classFactory(iface); q.initGui(); q.show(True); settle(iface, 600); inside(w, q.dock, say); grab('phone-' + q.key); q.unload()
-    hand.initGui(); hand.show(True); settle(iface, 600); q = hand.dock.widget().widget(); inside(w, hand.dock, say); q.background(); settle(iface, 1500); q.chosen(there(-90.72, 43.57)); until(q); q.water.setCurrentIndex(plugin.LEVEL); q.flood(); until(q); settle(iface, 2500)
+    hand.initGui(); hand.show(True); settle(iface, 600); q = hand.dock.widget().widget(); inside(w, hand.dock, say); q.background(); settle(iface, 1500)
+    import time
+    hand.dock.widget().verticalScrollBar().setValue(0); q.bar.start('One second', lambda job: time.sleep(1), lambda job: None); settle(iface, 400); seen = q.bar.visibleRegion().boundingRect().height(); say('bar', seen, 'of', q.bar.height()); grab('phone-bar')
+    assert q.bar.job and seen >= q.bar.height() - 2, 'the progress bar is out of sight'
+    until(q); q.chosen(there(-90.72, 43.57)); until(q); q.water.setCurrentIndex(plugin.LEVEL); q.flood(); until(q); settle(iface, 2500)
     say(q.said.text(), iface.mapCanvas().extent().width()); assert iface.mapCanvas().extent().width() < 1.5e6; grab('phone-flood')
+
+
+def tabs(iface, processing, root, out, say, grab, hand, p):
+    """With another panel open on the right, each new one is a tab in front of it, with the full height."""
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtWidgets import QDockWidget, QLabel
+
+    from plugins import bathymetry
+
+    from .steps import settle
+    hand.unload(); w = iface.mainWindow(); other = QDockWidget('Another panel', w); other.setObjectName('other'); other.setWidget(QLabel('here before'))
+    side = Qt.DockWidgetArea.BottomDockWidgetArea if w.width() < 700 and w.height() > w.width() else Qt.DockWidgetArea.RightDockWidgetArea
+    w.addDockWidget(side, other); other.show(); settle(iface, 500); hand.initGui(); hand.show(True); settle(iface, 500); second = bathymetry.classFactory(iface); second.initGui(); second.show(True); settle(iface, 500)
+    say(len(w.tabifiedDockWidgets(other)), 'tabs beside it, height', second.dock.height()); assert set(w.tabifiedDockWidgets(other)) >= {hand.dock, second.dock}; grab('tabs')
+    assert not second.dock.visibleRegion().isEmpty() and hand.dock.visibleRegion().isEmpty() and second.action.isChecked() and not hand.action.isChecked()
+    hand.action.trigger(); settle(iface, 500); assert not hand.dock.visibleRegion().isEmpty() and hand.action.isChecked() and not second.action.isChecked(), 'the button must bring its tab to the front'
+    hand.action.trigger(); settle(iface, 500); assert hand.dock.isHidden() and not hand.action.isChecked()
+    second.unload(); w.removeDockWidget(other); other.deleteLater(); settle(iface, 300)
 
 
 def inside(w, dock, say):
@@ -123,13 +145,25 @@ def sheet(iface, processing, root, out, say, grab, hand, p):
     from .steps import settle
     m = map_sheet.classFactory(iface); m.initGui(); m.show(True); q = m.dock.widget().widget(); settle(iface, 300); assert q.notes.isHidden() and not q.title.isHidden(); assert q.make(show=False) is None; say(q.note.text())
     dem = QgsRasterLayer(str(root / 'testdata/kickapoo_dem_10m.tif'), 'Elevation'); QgsProject.instance().addMapLayer(dem); QgsProject.instance().setCrs(dem.crs()); iface.mapCanvas().setExtent(dem.extent()); q.title.setText('Kickapoo'); b = q.make(show=False); say(q.note.text(), b.spare); grab('sheet-easy')
+    from plugins.map_sheet.sheet import STYLES
+    assert len(STYLES) == 8
+    for name in STYLES:                                                                # every style draws, fits its panel and stays chosen
+        q.style.setCurrentText(name); b = q.make(show=False); r = b.export(out / f"style-{name.replace(' ', '-')}.png", 60); size = (out / f"style-{name.replace(' ', '-')}.png").stat().st_size; say(name, r, size, round(b.spare)); assert b.spare >= 0 and size > 20000 and q.about.text() == STYLES[name].about
+    assert q.style.currentText() == name
+    from qgis.core import QgsLayoutItemLabel
+    for title in ('Seen from space against modeled', 'How often against how deep, all rivers of the county', 'Kickapoo River at Gays Mills'):      # a long title gets the lines it needs
+        for name in STYLES:
+            q.style.setCurrentText(name); q.title.setText(title); b = q.make(show=False)
+            big = max((i for i in b.layout.items() if isinstance(i, QgsLayoutItemLabel)), key=lambda i: i.textFormat().size()); r = big.rect(); wide = big.sizeForText().width() / r.width(); there = int(r.height() / 6.9 + 0.1); assert wide <= there, (name, title, wide, there); assert b.spare >= 0 or name == 'Topographic', (name, b.spare)
+    say('long titles fit'); q.title.setText('Kickapoo')
+    q.style.setCurrentIndex(0)
     q.set_mode(True); assert not q.notes.isHidden(); grab('sheet-pro'); assert p.pro is False; hand.show(False); hand.show(True); settle(iface, 300); assert p.pro is True; say('the choice carries over'); q.set_mode(False); m.unload()
 
 
 def run(iface, processing, root, out, say, grab):
     from plugins import hand_modeler
     hand = hand_modeler.classFactory(iface); hand.initGui(); hand.show(True); iface.mainWindow().resize(1600, 1000); p = hand.dock.widget().widget(); p.set_mode(False); part = os.environ.get('HYDRO_PART', 'own')
-    part = {'noaa': noaa, 'past': noaa, 'shot': shot, 'own': own, 'tools': tools, 'bathy': bathy, 'sheet': sheet, 'phone': phone}[part]
+    part = {'noaa': noaa, 'past': noaa, 'shot': shot, 'own': own, 'tools': tools, 'bathy': bathy, 'sheet': sheet, 'phone': phone, 'tabs': tabs}[part]
     try:
         part(iface, processing, root, out, say, grab, hand, p)
     finally:

@@ -24,6 +24,26 @@ def test_same_as_scipy_fit():
         assert abs(fit.flow(t) / want - 1) < 1e-6
 
 
+def test_curve_through_known_floods():
+    """Five floods of a Log-Pearson III curve give back the rest of it. NOAA's are rounded, and some rivers are dry in the small ones."""
+    known = (2, 5, 10, 25, 50); rows = [(3, 0.3, 0.4), (2, 0.5, -1.2), (4, 0.1, 0.0), (1, 0.8, 1.9)]
+    flow = lambda t, m, s, g: 10 ** ref.pearson3.ppf(1 - 1 / t, g, loc=m, scale=s)             # noqa: E731
+    q = {t: np.array([round(flow(t, *r), 2) for r in rows] + [0.0, np.nan]) for t in known}; q[25][4], q[50][4] = 10, 20
+    for t in (1.01, 100, 200, 500):
+        got = stats.extend(q, t); want = [flow(t, *r) for r in rows]
+        assert np.allclose(got[:4], want, rtol=0.02), (t, got, want)
+        assert (got[:4] > q[50][:4]).all() if t > 50 else (got[:4] < q[2][:4]).all()
+        assert (got[4] > 20 if t > 50 else got[4] == 0) and got[5] == 0
+    assert (stats.extend(q, 1) == stats.extend(q, 1.01)).all()
+
+
+def test_many_low_outliers():
+    r = np.random.default_rng(3); clean = [stats.many_low(np.sort(r.normal(3, 0.3, 50))) for _ in range(40)]; assert np.mean([c > 0 for c in clean]) < 0.25      # the test is allowed to be wrong now and then
+    floods = 10 ** r.normal(4, 0.25, 40); true = 10 ** (4 + 0.25 * stats.frequency_factor(1 - 1 / 100 * 60 / 40, 0)); dry = 10 ** r.normal(1.5, 0.4, 20); q = np.r_[floods, dry]      # 40 years with a flood, 20 with a trickle
+    many, old = stats.Fit(q, regional_skew=0, drop_low='many'), stats.Fit(q, regional_skew=0); assert 18 <= many.years - many.used <= 24, many.years - many.used
+    assert abs(np.log10(many.flow(100) / true)) < 0.15 < abs(np.log10(old.flow(100) / true)), (many.flow(100), old.flow(100), true); assert many.error(100) > many.error(10) > 0
+
+
 def test_zero_years_and_limits():
     q = np.random.default_rng(5).lognormal(3, 0.5, 40)
     wet, dry = stats.Fit(q, drop_low=False), stats.Fit(np.r_[q, np.zeros(10)], drop_low=False)

@@ -5,7 +5,7 @@ from qgis.core import QgsApplication, QgsSettings
 from qgis.gui import QgsDockWidget, QgsMapToolEmitPoint
 from qgis.PyQt.QtCore import QStandardPaths, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QAction, QIcon
-from qgis.PyQt.QtWidgets import QButtonGroup, QComboBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QButtonGroup, QComboBox, QDockWidget, QFormLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from .algs import Provider
 from .net import Trouble
@@ -76,7 +76,11 @@ class BasePlugin:
             area = QScrollArea(); area.setWidgetResizable(True); area.setWidget(inside); inside.fit(); area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.dock.setWidget(area)
             self.dock.visibilityChanged.connect(self.action.setChecked)
             w = self.iface.mainWindow(); self.phone = w.width() < 700 and w.height() > w.width()           # an upright phone has no room beside the map: go below it
-            self.iface.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea if self.phone else Qt.DockWidgetArea.RightDockWidgetArea, self.dock)
+            side = Qt.DockWidgetArea.BottomDockWidgetArea if self.phone else Qt.DockWidgetArea.RightDockWidgetArea
+            there = [d for d in w.findChildren(QDockWidget) if d is not self.dock and d.isVisible() and not d.isFloating() and w.dockWidgetArea(d) == side]
+            self.iface.addDockWidget(side, self.dock)
+            if there:                                        # a tab beside the panel that is open there: both keep the full height
+                w.tabifyDockWidget(there[-1], self.dock)
             if self.phone:
                 QTimer.singleShot(0, lambda: self.dock and w.resizeDocks([self.dock], [w.height() * 45 // 100], Qt.Orientation.Vertical))
         self.dock.setUserVisible(on) if on else self.dock.hide()

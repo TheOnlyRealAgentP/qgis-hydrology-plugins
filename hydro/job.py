@@ -2,8 +2,8 @@
 import traceback
 
 from qgis.core import Qgis, QgsApplication, QgsMessageLog, QgsProcessingAlgRunnerTask, QgsProcessingContext, QgsProcessingException, QgsProcessingFeedback, QgsProject, QgsTask
-from qgis.PyQt.QtCore import pyqtSignal
-from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtCore import QTimer, pyqtSignal
+from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from .net import Stopped, Trouble
 
@@ -107,6 +107,17 @@ class JobBar(QWidget):
     def stop(self):
         if self.job:
             self.text.setText('Stopping…'); self.job.cancel()
+
+    def showEvent(self, e):
+        super().showEvent(e); QTimer.singleShot(50, self._see)
+
+    def _see(self):
+        """On a small screen the bar and its Cancel button would be below the edge of the panel."""
+        area = self.parentWidget()
+        while area and not isinstance(area, QScrollArea):
+            area = area.parentWidget()
+        if area and self.isVisible():
+            area.ensureWidgetVisible(self)
 
     def drop(self):
         """The panel is going away: stop the work and forget the answer."""

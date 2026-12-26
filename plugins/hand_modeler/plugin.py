@@ -48,7 +48,7 @@ class HandPanel(Panel):
         self.water = QComboBox(); self.water.setMinimumHeight(36); self.water.setToolTip('Forecasts and past days use the highest flow of each river')
         self.water.addItems(['Forecast, next 18 hours', 'A day in the past', 'A flood that comes once in…', 'Same depth in every river', 'My own file of flows'])
         self.day = QDateEdit(QDate(2018, 8, 28)); self.day.setCalendarPopup(True); self.day.setDateRange(QDate(noaa.FIRST_DAY), QDate(noaa.LAST_DAY)); self.day.setDisplayFormat('d MMMM yyyy')
-        self.years = QComboBox(); self.years.addItems([f'{y} years' for y in noaa.YEARS]); self.years.setCurrentIndex(4)
+        self.years = QComboBox(); self.years.addItems([f'{y} year{"s" * (y > 1)}' for y in noaa.YEARS]); self.years.setCurrentIndex(noaa.YEARS.index(50))
         self.deep = QDoubleSpinBox(); self.deep.setRange(0.1, 25); self.deep.setValue(3); self.deep.setSingleStep(0.5)
         self.deep.setSuffix(' m'); self.csv = QgsFileWidget(); self.csv.setFilter('Flows with feature_id and discharge (*.csv)')
         for w in (self.day, self.years, self.deep):

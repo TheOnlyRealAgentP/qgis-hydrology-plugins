@@ -8,7 +8,7 @@ By Harrison Stewart. AGPL-3.0-or-later.
 |---|---|
 | **HAND Flood Modeler** | Tap a river → flood map, from NOAA's public data. Or an elevation raster → streams, height above nearest drainage, rating curves → flood depth. |
 | **Bathymetry** | Soundings → river bed, estimated channels, storage tables, survey change, cross sections with Manning flow. |
-| **Engineering Map Sheet** | The map on screen → a finished sheet with title block, legend, scale, notes and revision table. |
+| **Engineering Map Sheet** | The map on screen → a finished sheet with title block, legend, scale, notes and revision table, in one of eight drawing styles. |
 
 ## Easy and Pro
 
@@ -21,7 +21,7 @@ Every panel has the two buttons at the top. The choice is remembered and counts 
 
 *Street map © OpenStreetMap contributors.*
 
-How much water can be the National Water Model's forecast for the next 18 hours, any day from February 1979 to January 2023, the flood that comes once in 2, 5, 10, 25 or 50 years, one depth in every river, or your own CSV of flows.
+How much water can be the National Water Model's forecast for the next 18 hours, any day from February 1979 to January 2023, the flood that comes once in 1, 2, 5, 10, 25, 50, 100, 200 or 500 years, one depth in every river, or your own CSV of flows.
 
 ![HAND Flood Modeler: the flood follows the slider, and a tapped reach shows its rating curve](docs/images/hand-flood-modeler.png)
 
@@ -29,12 +29,58 @@ How much water can be the National Water Model's forecast for the next 18 hours,
 
 ## Install
 
-```sh
-scripts/build.sh            # Rust engine for this computer and for Android
-python3 scripts/pack.py     # dist/hand_modeler.zip, dist/bathymetry.zip, dist/map_sheet.zip
+Works in QGIS 3.40 and newer on Windows, macOS, Linux and Android. No account, no key, nothing else to install. Pick one way.
+
+### 1. One paste (easiest)
+
+1. In QGIS open **Plugins → Python Console**.
+2. Paste this line and press Enter. If QGIS asks whether you trust pasted code, you can read [install.py](install.py) first.
+
+```python
+r = QgsBlockingNetworkRequest(); r.get(QNetworkRequest(QUrl('https://raw.githubusercontent.com/TheOnlyRealAgentP/qgis-hydrology-plugins/main/install.py'))); exec(bytes(r.reply().content()).decode())
 ```
 
-In QGIS: **Plugins → Manage and Install Plugins → Install from ZIP**. The panels appear under **Plugins → Hydrology**, the tools in the Processing toolbox.
+All three plugins are installed and switched on. QGIS also offers their updates from now on.
+
+![QGIS says the plugins are ready](docs/images/install-ready.png)
+
+### 2. With the plugin manager
+
+1. **Plugins → Manage and Install Plugins → Settings → Add…**
+2. Name: `Hydrology plugins`. URL:
+   ```
+   https://raw.githubusercontent.com/TheOnlyRealAgentP/qgis-hydrology-plugins/main/plugins.xml
+   ```
+3. Press **OK**, open the tab **Not installed**, search for `hydrology` and install what you want. Updates show up under **Upgradeable**.
+
+### 3. From a file, also without internet
+
+1. Download the zips from the [latest release](https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins/releases/latest). Don't unpack them.
+2. **Plugins → Manage and Install Plugins → Install from ZIP**, once for each file.
+
+### On an Android tablet or phone
+
+TabGIS has the plugins built in. The ways above work there too and bring newer versions.
+
+### Then
+
+The panels are under **Plugins → Hydrology**, the tools in the Processing toolbox. To remove a plugin: **Manage and Install Plugins → Installed → Uninstall**.
+
+| Trouble | What to do |
+|---|---|
+| "The plugin list could not be read" | Check the internet connection. Behind a company proxy, set it in **Settings → Options → Network**, or use way 3. |
+| The plugin is not in the list | Your QGIS is older than 3.40. |
+| It works, but slowly | The fast engine is included for 64-bit Windows, macOS 11+, Linux (glibc 2.28+) and Android. Elsewhere the same steps run in numpy. |
+
+Tested: installed from an empty profile in QGIS 4.2 on Linux, and used on Android in QGIS 4.4.1 and 3.44.17. The Windows engine passes its tests under Wine. The macOS engine is built and checked, but nobody has run it on a Mac yet: please [report](https://github.com/TheOnlyRealAgentP/qgis-hydrology-plugins/issues) how it goes.
+
+### Build it yourself
+
+```sh
+scripts/build.sh            # Rust engine for this computer and for Android ("all": every desktop system, needs zig)
+python3 scripts/pack.py     # dist/*.zip and plugins.xml
+tests/install.sh NEW_FOLDER # installs them into an empty QGIS profile and tries an update
+```
 
 ## How it works
 
