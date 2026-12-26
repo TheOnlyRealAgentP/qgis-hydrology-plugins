@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Sheet DM-1: a level of Freedoom as a drainage study, with a recorded game walked over it.
 
-make(say, out) runs inside QGIS (the desktop or qTabGIS). It plays the recorded game in the engine, reads the level
+make(say, out) runs inside QGIS (the desktop or TabGIS). It plays the recorded game in the engine, reads the level
 from the same file, and works out where a spill on the floors would run with the engine of the hydrology plugins.
 """
 import ctypes
@@ -135,7 +135,7 @@ def make(say, out):
     e = floor.extent(); box = QgsRectangle(e); box.setYMinimum(e.yMinimum() - 9); area = Counter()
     for p in pools: area[p['kind']] += p['area']
     most = max(pools, key=lambda p: p['drains']); whole = QgsLineString([QgsPoint(p) for leg in legs for p in leg]); say('route', round(whole.length()), 'm')
-    b = Builder(prj, Sheet(title='Drainage and Incident Plan', subtitle=f'{level.title}, level {LEVEL} of Freedoom: Phase 1', project='Can qTabGIS run Doom?', author='Harrison Stewart', date='25 December 2026', number='DM-1', status='For entertainment only',
+    b = Builder(prj, Sheet(title='Drainage and Incident Plan', subtitle=f'{level.title}, level {LEVEL} of Freedoom: Phase 1', project='Can TabGIS run Doom?', author='Harrison Stewart', date='25 December 2026', number='DM-1', status='For entertainment only',
         facts=[(f'{sum(area.values()):,.0f} m²', 'of pools'), (f'{end[0]} of {end[1]}', 'monsters defeated'), (f'{int(end[4]) // 60} min {int(end[4]) % 60:02d} s', 'from start to end')],
         legend=[pool, (flow, 'Path a spill takes over the floor'), (route, 'Route of the recorded game'), (ticks, 'Time on the route'), (down, 'Monsters'), walls, (eye, 'Picture on this sheet'), (spots, 'Floor height, m')],
         section=(floor, whole, 'along the route', 'm'), vertical='zero is the height of floor 0 in the level file',

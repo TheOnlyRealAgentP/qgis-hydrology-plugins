@@ -1,4 +1,4 @@
-"""PS-7 to PS-12: three futuristic and three retro posters, 18 x 24 inches. Runs inside QGIS or qTabGIS; prepare_retro.py makes the layers first."""
+"""PS-7 to PS-12: three futuristic and three retro posters, 18 x 24 inches. Runs inside QGIS or TabGIS; prepare_retro.py makes the layers first."""
 import math
 
 from maps.posters import *

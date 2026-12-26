@@ -6,7 +6,7 @@ here = Path(__file__).resolve().parent; wad = Path(sys.argv[1]); docs = Path(sys
 want = '7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d'
 data = wad.read_bytes(); got = hashlib.sha256(data).hexdigest()
 if got != want: print(f'note: not the freedoom1.wad of version 0.13.0 ({got})', file=sys.stderr)
-out = here.parent.parent / 'dist' / 'extras'; out.mkdir(parents=True, exist_ok=True)          # not in dist itself: what is there becomes part of the qTabGIS apps
+out = here.parent.parent / 'dist' / 'extras'; out.mkdir(parents=True, exist_ok=True)          # not in dist itself: what is there becomes part of the TabGIS apps
 files = {p.relative_to(here / 'plugin').as_posix(): p for p in (here / 'plugin').rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.wad'}
 files |= {'freedoom1.wad': wad, 'licenses/freedoom-COPYING.txt': docs / 'COPYING.txt', 'licenses/freedoom-CREDITS.txt': docs / 'CREDITS.txt', 'licenses/engine-GPL-2.txt': here / 'engine' / 'LICENSE'}
 with zipfile.ZipFile(out / 'doom.zip', 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:

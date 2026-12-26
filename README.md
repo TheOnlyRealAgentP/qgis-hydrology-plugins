@@ -1,6 +1,6 @@
 # Hydrology plugins for QGIS
 
-Three plugins for flood maps, river beds and finished map sheets. They run in desktop QGIS 3.40 to 4.x and on Android tablets in qTabGIS. The heavy work is done in Rust, with a numpy version for devices that have no build of it.
+Three plugins for flood maps, river beds and finished map sheets. They run in desktop QGIS 3.40 to 4.x and on Android tablets in TabGIS. The heavy work is done in Rust, with a numpy version for devices that have no build of it.
 
 By Harrison Stewart. AGPL-3.0-or-later.
 
@@ -137,7 +137,7 @@ Each sheet carries its own check. The drainage areas on HY-1 differ from the pub
 | ![Utah: the state in 104 slices](docs/images/PS-4-utah-in-ridgelines.jpg)<br>**PS-4** Utah: the state in 104 slices | ![Timpanogos: sunrise, with real shadows](docs/images/PS-6-timpanogos.jpg)<br>**PS-6** Timpanogos: sunrise, with real shadows |
 | ![Where does the river go?: 1.2 million miles of river, by where the water ends](docs/images/PS-3-where-does-the-river-go.jpg)<br>**PS-3** Where does the river go?: 1.2 million miles of river, by where the water ends | ![Ring of Fire: 24,021 earthquakes since 1976](docs/images/PS-5-ring-of-fire.jpg)<br>**PS-5** Ring of Fire: 24,021 earthquakes since 1976 |
 
-Six wall posters, 18 × 24 inches. [prepare_posters.py](maps/prepare_posters.py) works out the layers, [posters.py](maps/posters.py) draws them, in desktop QGIS or on a tablet in qTabGIS. The six above were drawn in qTabGIS on a Galaxy Tab S11 Ultra, all of them in about half a minute.
+Six wall posters, 18 × 24 inches. [prepare_posters.py](maps/prepare_posters.py) works out the layers, [posters.py](maps/posters.py) draws them, in desktop QGIS or on a tablet in TabGIS. The six above were drawn in TabGIS on a Galaxy Tab S11 Ultra, all of them in about half a minute.
 
 The old channels of the Bear River show up when the slope of the valley is taken away. Every point of the ground is compared with the level of the river beside it, and near points of the river count most:
 
@@ -165,7 +165,7 @@ horizon = np.where(here, np.maximum(horizon, top), horizon)
 | ![Wasatch: the mountains above Utah Lake, 1980s style](docs/images/PS-10-wasatch-synthwave.jpg)<br>**PS-10** Wasatch: the mountains above Utah Lake, 1980s style | ![Great Salt Lake in the style of the 1800s](docs/images/PS-11-great-salt-lake-antique.jpg)<br>**PS-11** Great Salt Lake in the style of the 1800s |
 | ![Utah as an 8-bit game](docs/images/PS-12-utah-8-bit.jpg)<br>**PS-12** Utah as an 8-bit game: every square is 6.5 miles of real ground | ![Grand Canyon as a hologram, built from height lines](docs/images/PS-9-grand-canyon-hologram.jpg)<br>**PS-9** Grand Canyon as a hologram, built from height lines |
 
-Six more, 18 × 24 inches, drawn in qTabGIS on an Android tablet in 71 seconds, all six together. [get_retro.sh](maps/get_retro.sh) fetches the data, [prepare_retro.py](maps/prepare_retro.py) works out the layers, [retro.py](maps/retro.py) draws them. The ground is real in all six. What is made up says so on the sheet: the water and the green on Mars, the lit windows, the stars.
+Six more, 18 × 24 inches, drawn in TabGIS on an Android tablet in 71 seconds, all six together. [get_retro.sh](maps/get_retro.sh) fetches the data, [prepare_retro.py](maps/prepare_retro.py) works out the layers, [retro.py](maps/retro.py) draws them. The ground is real in all six. What is made up says so on the sheet: the water and the green on Mars, the lit windows, the stars.
 
 The mountains on the antique map are drawn the way engravers did it, with 106,000 short strokes. Each one starts on a height line and runs downhill until the ground has dropped 80 m. Steep ground gets heavier strokes, and slopes facing away from the light get the heaviest:
 
@@ -180,7 +180,7 @@ The letters on these sheets are shapes, so they look the same on a device that l
 
 ## Extra: Doom on the map
 
-![Doom in qTabGIS, with the level as a live map](docs/images/doom-qtabgis.jpg)
+![Doom in TabGIS, with the level as a live map](docs/images/doom-qtabgis.jpg)
 
 [qDoom](extras/doom/README.md) runs the 1993 Doom engine in a QGIS panel, with the free levels of Freedoom. The level is a real map with floor heights, pools and doors, and you and the monsters move on it while you play. It is a plugin of its own and not part of the apps.
 

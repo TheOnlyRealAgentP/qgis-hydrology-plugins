@@ -1,4 +1,4 @@
-"""PS-1 to PS-6: six wall posters, 18 x 24 inches. Runs inside QGIS or qTabGIS; prepare_posters.py makes the layers first.
+"""PS-1 to PS-6: six wall posters, 18 x 24 inches. Runs inside QGIS or TabGIS; prepare_posters.py makes the layers first.
 
 Set POSTERS to a folder to build somewhere else, for example on a tablet: data, projects and PDFs all live in that one folder.
 """
@@ -12,7 +12,7 @@ from qgis.PyQt.QtGui import QPainterPath, QPolygonF
 
 ROOT = Path(os.environ.get('POSTERS') or DATA / 'posters')
 AUTHOR, DATE = 'Harrison Stewart', 'December 2026'
-MADE = 'QGIS on an Android tablet (qTabGIS)' if 'ANDROID_ROOT' in os.environ else 'QGIS'
+MADE = 'QGIS on an Android tablet (TabGIS)' if 'ANDROID_ROOT' in os.environ else 'QGIS'
 Mode = QPainter.CompositionMode
 D = QgsSymbolLayer.Property if hasattr(QgsSymbolLayer, 'Property') else QgsSymbolLayer
 

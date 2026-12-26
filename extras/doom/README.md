@@ -2,9 +2,9 @@
 
 A QGIS plugin that runs the 1993 Doom engine in a panel, with the free levels of [Freedoom](https://freedoom.github.io). While you play, the level is a real map: floor heights are a raster, pools, walls and doors are vector layers, and you, the monsters and your route move on it.
 
-It runs in desktop QGIS 4 on 64-bit Linux, and in qTabGIS on Android tablets with touch controls.
+It runs in desktop QGIS 4 on 64-bit Linux, and in TabGIS on Android tablets with touch controls.
 
-![The game and its level in qTabGIS](../../docs/images/doom-qtabgis.jpg)
+![The game and its level in TabGIS](../../docs/images/doom-qtabgis.jpg)
 
 ![Sheet DM-1: which pool every floor drains to, and what happened in the recorded game](../../docs/images/DM-1-freedoom-drainage.jpg)
 
@@ -58,4 +58,4 @@ extras/doom/pack.py path/to/freedoom1.wad     # dist/extras/doom.zip, with Freed
 | The plugin, in `plugin/` | GPL-2.0-or-later |
 | Freedoom: levels, pictures, monsters (only in the ZIP) | BSD-3-Clause |
 
-Not made or approved by id Software, the Freedoom project or QGIS. This plugin is not part of the qTabGIS apps.
+Not made or approved by id Software, the Freedoom project or QGIS. This plugin is not part of the TabGIS apps.
