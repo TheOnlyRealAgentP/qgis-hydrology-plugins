@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); W = Path(os.env
 import numpy as np                                                                    # noqa: E402
 from osgeo import gdal, ogr, osr                                                      # noqa: E402
 
-from maps.atlas_places import PLACES, YEARS, box, frame                                       # noqa: E402
+from maps.atlas_places import PLACES, YEARS, box, frame, missing                                       # noqa: E402
 
 gdal.UseExceptions(); FT = 1 / 0.3048; D = W / 'data'
 LIMITS = [1, 3, 6, 10, 20]
@@ -136,6 +136,12 @@ def covered(a, at, seen):
     return float((a[r0:r1, c0:c1] > 0).sum() * g[1] * -g[5] / 2589988.11)
 
 
+def past_curve(key, years):
+    """Does a river on the map carry more than NOAA's rating curve covers? Its depth then stops at the end of the curve, 83 ft. Needs research/reaches.py (PART=0.05)."""
+    f = W / 'study' / f'part-{key}.json'; flows = {int(k): v for k, v in json.loads((D / f'flows-{key}.json').read_text()).items()}
+    return f.exists() and any(flows[x['feature']][YEARS.index(years)] >= max(x['qs']) for x in json.loads(f.read_text()))
+
+
 def growth(key, seen):
     """The same for all nine floods."""
     f = W / 'made' / f'{key}-area-{round(seen[0])}-{round(seen[1])}.json'
@@ -176,8 +182,9 @@ def sheet(key, style, years, number, out):
     flow = followed(key)
     if years == 1: flow += ' The 1-year flood is the flow that 99 years in 100 exceed.'
     elif years == 0 or years >= 100: flow += ' Floods over 50 years reach past most records and are rough.'
-    facts = [(miles(area), 'under water in the 500-year flood')] if years == 0 else [(CHANCE[years], 'chance in any year'), (miles(area), 'under water'), (f'{deepest:,.0f} ft', 'deepest')]
-    notes = ['A screening map from terrain (HAND) and estimated flows. Not for design, insurance or permits, and not a FEMA map.', flow, 'Areas include the rivers themselves. Dam operation, storm drains and blocked bridges are not modeled.']
+    facts = [(miles(area), 'under water in the 500-year flood')] if years == 0 else [(CHANCE[years], 'chance in any year'), (miles(area), 'under water'), ('over 20 ft', 'deepest, see the notes') if past_curve(key, years) else (f'{deepest:,.0f} ft', 'deepest')]
+    notes = ['A screening map from terrain (HAND) and estimated flows. Not for design, insurance or permits, and not a FEMA map.', *missing(key), flow, 'Areas include the rivers themselves. Dam operation, storm drains and blocked bridges are not modeled.']
+    if years and past_curve(key, years): notes.insert(1, 'One or more large rivers here carry more than NOAA\'s rating curve covers. Their depth stops at the end of the curve, 83 ft, and is not reliable.')
     s = Sheet(title=title, subtitle=f'{p.what}, {p.city}, {p.state}', project=f'{p.state} flood atlas: {p.city}', author='Harrison Stewart', date='25 December 2026', number=number, status='For information only', notes=notes,
               sources=['Terrain: NOAA Office of Water Prediction, HAND 4.9, hosted by CIROH. Flows: USGS stream gauges and NOAA National Water Model statistics. Base map: USGS The National Map.'], revisions=[('0', '25 Dec 2026', 'First issue')], legend=legend, facts=facts, location=[] if few else [loc], seal=not STYLES[style].side == 'left')
     b = Builder(prj, s, QgsRectangle(*seen), title, 'ANSI B (17 × 11 in)', scale, layers=[*water, back], style=style)

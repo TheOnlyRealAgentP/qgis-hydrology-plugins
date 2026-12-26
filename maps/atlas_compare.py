@@ -15,9 +15,9 @@ import numpy as np                                                              
 from osgeo import gdal                                                                # noqa: E402
 
 from maps import atlas                                                                # noqa: E402
-from maps.atlas_places import PLACES, YEARS, box, frame                               # noqa: E402
+from maps.atlas_places import PLACES, YEARS, box, frame, missing                               # noqa: E402
 
-gdal.UseExceptions(); STYLE = {'montgomery': 'Report figure'}; ORDER = ('dallas', 'montgomery', 'logan')
+gdal.UseExceptions(); STYLE = {'montgomery': 'Report figure'}; ORDER = ('dallas', 'montgomery', 'logan', 'saltlake')
 # Two scales mixed: to the right it turns blue-green, upward purple, and where both are high dark blue (after Joshua Stevens).
 MIX = (('#cfcfd6', '#8fd3d6', '#2fa9ad'), ('#d493c4', '#8d8fc4', '#3a86ad'), ('#b8429c', '#77489c', '#262f78'))
 SEEN = 'https://storage.googleapis.com/global-surface-water/downloads2021/recurrence/recurrence_{w}W_{n}Nv1_4_2021.tif'
@@ -70,7 +70,7 @@ def sheet(key, kind, number, out):
                'Satellites pass every 8 to 16 days and cannot see through trees or clouds. They miss short floods: "never seen" is not "never flooded".', atlas.followed(key)]
         more = ['Water seen from space: Global Surface Water 1984 to 2021 (recurrence), European Commission JRC and Google.']
     s = Sheet(title=title, subtitle=f'{p.what}, {p.city}, {p.state}', project=f'{p.state} flood atlas: {p.city}', author='Harrison Stewart', date='25 December 2026', number=number, status='For information only',
-              notes=['A screening map from terrain (HAND) and estimated flows. Not for design, insurance or permits, and not a FEMA map.', *how], sources=['Terrain: NOAA Office of Water Prediction, HAND 4.9, hosted by CIROH. Flows: USGS stream gauges and NOAA National Water Model statistics. Base map: USGS The National Map.', *more],
+              notes=['A screening map from terrain (HAND) and estimated flows. Not for design, insurance or permits, and not a FEMA map.', *missing(key), *how], sources=['Terrain: NOAA Office of Water Prediction, HAND 4.9, hosted by CIROH. Flows: USGS stream gauges and NOAA National Water Model statistics. Base map: USGS The National Map.', *more],
               revisions=[('0', '25 Dec 2026', 'First issue')], facts=facts, location=[loc] if kind == 'often' else [])
 
     class Table(Builder):

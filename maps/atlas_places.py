@@ -7,7 +7,7 @@ Place = namedtuple('Place', 'city state what lon lat km hucs epsg style lake', d
 PLACES = {
     'provo': Place('Provo', 'Utah', 'Provo River and Utah Lake tributaries', -111.665, 40.245, 13, ('16020203', '16020201'), 26912, 'Topographic', 'Utah Lake'),
     'saltlake': Place('Salt Lake City', 'Utah', 'Jordan River and its canyon creeks', -111.915, 40.7, 15, ('16020204',), 26912, 'Night operations'),
-    'stgeorge': Place('St. George', 'Utah', 'Virgin River and Santa Clara River', -113.575, 37.085, 13, ('15010008',), 26912, 'Model output'),
+    'stgeorge': Place('St. George', 'Utah', 'Virgin River and Santa Clara River', -113.575, 37.085, 13, ('15010008', '15010009', '15010010'), 26912, 'Model output'),
     'ogden': Place('Ogden', 'Utah', 'Weber River and Ogden River', -112.005, 41.225, 13, ('16020102',), 26912, 'Blueprint'),
     'logan': Place('Logan', 'Utah', 'Logan River and Little Bear River', -111.865, 41.725, 13, ('16010203', '16010202'), 26912, 'Report figure'),
     'kerrville': Place('Kerrville', 'Texas', 'Guadalupe River', -99.135, 30.04, 12, ('12100201',), 26914, 'Classic'),
@@ -16,11 +16,16 @@ PLACES = {
     'dallas': Place('Dallas', 'Texas', 'Trinity River', -96.79, 32.745, 16, ('12030105', '12030102', '12030103'), 26914, 'Blueprint'),
     'austin': Place('Austin', 'Texas', 'Colorado River, Onion Creek and Williamson Creek', -97.735, 30.205, 16, ('12090205', '12090301'), 26914, 'Model output'),
     'tuscaloosa': Place('Tuscaloosa', 'Alabama', 'Black Warrior River', -87.575, 33.2, 15, ('03160112', '03160113'), 26916, 'Topographic'),
-    'montgomery': Place('Montgomery', 'Alabama', 'Alabama River and Catoma Creek', -86.33, 32.385, 17, ('03150201',), 26916, 'Plan sheet'),
-    'selma': Place('Selma', 'Alabama', 'Alabama River', -87.02, 32.405, 14, ('03150201',), 26916, 'Report figure'),
+    'montgomery': Place('Montgomery', 'Alabama', 'Catoma Creek and streams of the city', -86.33, 32.385, 17, ('03150201',), 26916, 'Plan sheet'),
+    'selma': Place('Selma', 'Alabama', 'Alabama River', -87.02, 32.405, 14, ('03150201', '03150202'), 26916, 'Report figure'),
     'elba': Place('Elba', 'Alabama', 'Pea River and Whitewater Creek', -86.075, 31.415, 12, ('03140202',), 26916, 'Plan sheet'),
-    'huntsville': Place('Huntsville', 'Alabama', 'Tennessee River, Huntsville Spring Branch and Indian Creek', -86.625, 34.65, 18, ('06030002',), 26916, 'Flood study'),
+    'huntsville': Place('Huntsville', 'Alabama', 'Huntsville Spring Branch and Indian Creek', -86.625, 34.65, 18, ('06030002',), 26916, 'Flood study'),
 }
+# NOAA's HAND data has no reservoirs, not even those that look like a river. Their own floods are missing, and the sheets say so.
+POOL = {'montgomery': 'the Alabama River', 'huntsville': 'the Tennessee River (Wheeler Lake)', 'austin': 'the Colorado River above Longhorn Dam', 'logan': 'the Bear River in Cutler Reservoir'}
+
+
+def missing(key): return [f'Not on this map: floods of {POOL[key]}. It is a reservoir here, and NOAA leaves reservoirs out of HAND. Land beside it can flood much more than shown.'] if key in POOL else []
 
 
 def middle(p):

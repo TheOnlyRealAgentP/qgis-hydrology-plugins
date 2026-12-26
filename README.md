@@ -89,6 +89,7 @@ core/      Rust: flow directions, drainage area, reaches, HAND, river coordinate
 hydro/     shared Python: core.py (engine), raster.py (GDAL), net.py (downloads), job.py (background work), stats.py, chart.py (Qt charts), style.py, panel.py, algs.py
 plugins/   one folder per plugin; each links to hydro/, and pack.py copies it in
 maps/      scripts that draw the sheets below from open data
+research/  the HAND study: does learning from flood zones make HAND better?
 tests/     checks with known answers, plus runs inside a real QGIS
 ```
 
@@ -217,6 +218,22 @@ hours = core.travel(way, length / speed / 3600)     # what that way adds up to
 
 Each sheet carries its own check. The drainage areas on HY-1 differ from the published USGS areas by 1.8% at the middle of 16 gauges, and by 5.9% at most. The unit hydrograph on HY-3 gives back exactly the one inch of water that went in. The floods on HY-2 come from a Log-Pearson III fit in [hydro/stats.py](hydro/stats.py), which `tests/test_stats.py` compares with scipy. Peaks that the USGS marks as changed by dams, diversions or cities are left out.
 
+### Floods from 1 to 500 years
+
+Fifteen cities in Utah, Texas and Alabama, each with floods of nine sizes, drawn by [atlas.py](maps/atlas.py). The flows come from [atlas_flows.py](maps/atlas_flows.py): USGS gauge records where there are any, NOAA's model statistics elsewhere. The depths come from NOAA's HAND data, the same way the plugin works. These are screening maps, not FEMA maps.
+
+| | |
+| --- | --- |
+| ![100-year flood at Houston, Texas](docs/images/TX-houston-100-year.jpg)<br>100-year flood, Houston, Texas | ![100-year flood at Tuscaloosa, Alabama](docs/images/AL-tuscaloosa-100-year.jpg)<br>100-year flood, Tuscaloosa, Alabama |
+| ![100-year flood at Ogden, Utah](docs/images/UT-ogden-100-year.jpg)<br>100-year flood, Ogden, Utah | ![How often each area floods at Kerrville, Texas](docs/images/TX-kerrville-how-often.jpg)<br>How often each area floods, Kerrville, Texas |
+| ![Areas that flood often against modeled floods, Dallas](docs/images/CM-dallas.jpg)<br>How often against how deep, Dallas, Texas ([script](maps/atlas_compare.py)) | ![The Plan sheet style](docs/images/ST-plan-sheet.jpg)<br>"Plan sheet", one of the eight styles of the Map Sheet plugin |
+
+### Can flood zones teach HAND?
+
+[A study of 1,097 river reaches](docs/hand-study.md): where HAND's levels differ from FEMA's zones, why, what a correction gains, and where it fails. The scripts are in [research/](research).
+
+[![The case in one page](docs/images/T-1-hand-study.jpg)](docs/hand-study.md)
+
 ### Posters
 
 | | |
@@ -289,6 +306,9 @@ $ tests/all-easy.sh OUT noaa past tools own bathy sheet      the easy and pro pa
 - NOAA's HAND data and the National Water Model flows cover the lower 48 states here. Elsewhere, use your own elevation raster.
 - Flows of the "once in so many years" kind are NOAA's estimates for each river of the model, worked out with Bulletin 17C going by their field names. For a design, use a gauge or a study.
 - HAND floods each reach on its own. It knows nothing of levees, bridges, culverts or backwater.
+- NOAA leaves reservoirs out of its HAND data, and many dammed rivers count as one: the Alabama at Montgomery or the Tennessee at Huntsville stay dry on these maps.
+- NOAA's rating curves end at 83 ft. A larger flood is drawn at that level.
+- Against FEMA's 1% zones in 15 cities, HAND found about half of the area ([study](docs/hand-study.md)).
 - Estimated channels use regional averages (Bieger et al. 2015). They are a stand-in where no survey exists.
 - Manning flow assumes steady, uniform flow. Not for design or permits without an engineer's review.
 
