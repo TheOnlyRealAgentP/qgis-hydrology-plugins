@@ -20,7 +20,7 @@ def number(v):
         return '0'
     a = abs(v)
     if a >= 10000:
-        return f'{v / 1000:,.0f}K' if a < 1e6 else f'{v / 1e6:,.1f}M'.replace('.0M', 'M')
+        return f'{v / 1000:,.0f}K' if a < 1e6 else f'{v / 1e6:,.1f}M'.replace('.0M', 'M') if a < 1e9 else f'{v / 1e9:,.1f} billion'.replace('.0 b', ' b')
     return f'{v:,.0f}' if a >= 100 else f'{v:.3g}'
 
 

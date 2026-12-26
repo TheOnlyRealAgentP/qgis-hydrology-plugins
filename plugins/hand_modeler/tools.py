@@ -1,14 +1,18 @@
-"""The Processing tools: terrain to HAND, HAND to flood, and NOAA's HAND data to flood."""
+"""The Processing tools: terrain to HAND, HAND to flood, and the three steps from NOAA's data to a flood map."""
+import os
+
 import numpy as np
-from qgis.core import (Qgis, QgsCoordinateTransform, QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsGeometry, QgsPointXY, QgsProcessingException,
+from qgis.core import (Qgis, QgsProcessingParameterDateTime, QgsProcessingParameterFolderDestination, QgsProcessingParameterPoint, QgsProcessingParameterString,
+                       QgsCoordinateTransform, QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsGeometry, QgsPointXY, QgsProcessingException,
                        QgsProcessingParameterEnum, QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterField, QgsProcessingParameterFile, QgsProcessingParameterFileDestination,
                        QgsProcessingParameterRasterDestination, QgsProcessingParameterRasterLayer, QgsCoordinateReferenceSystem)
 from qgis.PyQt.QtCore import QMetaType
 
-from . import model
+from . import model, noaa
 from .hydro import raster, style
 from .hydro.algs import Tool, advanced, number, read_flows
+from .hydro.net import Stopped, Trouble
 
 
 class TerrainTool(Tool):
@@ -135,27 +139,144 @@ class FloodTool(Tool):
         return {'DEPTH': path}
 
 
+def simple(work):
+    """Run work() and turn trouble into the plain message Processing shows; Cancel ends quietly."""
+    try:
+        return work()
+    except Stopped:
+        return None
+    except (Trouble, ValueError, RuntimeError) as e:
+        raise QgsProcessingException(str(e))
+
+
+NOAA_GROUP = 'Flood maps from NOAA data'
+
+
+class DownloadTool(Tool):
+    key, title, group_name = 'download', '1. Download a watershed', NOAA_GROUP
+    help = ("Gets the HAND data NOAA's Office of Water Prediction publishes for a US watershed (HUC8), from the same public place FIMserv uses. No key or sign-in is needed.\n\n"
+            'Give the 8-digit watershed number, or a point inside the watershed. Only the files a flood map needs are downloaded, usually 50 to 300 MB. '
+            'A download that was cut off goes on where it stopped, and files that are there already are kept.')
+
+    def inputs(self):
+        return [QgsProcessingParameterString('HUC', 'Watershed number (HUC8)', optional=True),
+                QgsProcessingParameterPoint('POINT', 'Or a point inside the watershed', optional=True),
+                QgsProcessingParameterEnum('RELEASE', 'HAND version', list(noaa.RELEASES), defaultValue=0),
+                QgsProcessingParameterFolderDestination('FOLDER', 'Save the watershed in', None, True, False)]
+
+    def processAlgorithm(self, p, context, feedback):
+        huc = self.parameterAsString(p, 'HUC', context).strip(); stop = feedback.isCanceled
+
+        def work():
+            h = huc
+            if not h:
+                if not p.get('POINT'):
+                    raise Trouble('Give a watershed number or a point.')
+                q = self.parameterAsPoint(p, 'POINT', context, QgsCoordinateReferenceSystem('EPSG:4326')); h, name = noaa.watershed(q.x(), q.y(), stop)
+                feedback.pushInfo(f'{h}, {name}')
+            release = list(noaa.RELEASES.values())[self.parameterAsEnum(p, 'RELEASE', context)]
+            top = self.parameterAsString(p, 'FOLDER', context) or os.path.join(home(), release)
+            folder = os.path.join(top, noaa.check(h)); files = noaa.listing(h, release, stop=stop)
+            feedback.pushInfo(f'{len(files)} files, {sum(n for _, n, _ in files) / 1e6:,.0f} MB, {noaa.missing(files, folder) / 1e6:,.0f} MB still to download')
+            noaa.download(h, folder, release, files, feedback.setProgressText, lambda f: feedback.setProgress(100 * f), stop)
+            feedback.pushInfo(folder); return {'FOLDER': folder, 'HUC': h}
+        return simple(work) or {}
+
+
+class FlowsTool(Tool):
+    key, title, group_name = 'flows', '2. Get river flows', NOAA_GROUP
+    SOURCES = ('Forecast: the next 18 hours', 'Forecast: the next 10 days, every 6 hours', 'Right now', 'A past day, hour by hour (1979 to January 2023)', 'A past hour (UTC)', 'The flood that comes once in so many years')
+    HOW = ('highest', 'average', 'lowest')
+    help = ('Writes the flow of every river in a watershed to a CSV with feature_id and discharge in m³/s, the file FIMserv makes and the flood tool reads.\n\n'
+            'Flows come from the National Water Model: its newest forecast, its present conditions, or its run over 1979 to January 2023. Only the flow part of its files is read, about 2 MB for each hour. '
+            'Floods that come once in 2, 5, 10, 25 or 50 years come from NOAA\'s river lines.\n\nAll of it is public. No key or sign-in is needed. Lower 48 states only.')
+
+    def inputs(self):
+        return [QgsProcessingParameterFile('FOLDER', 'Watershed folder', Qgis.ProcessingFileParameterBehavior.Folder),
+                QgsProcessingParameterEnum('SOURCE', 'Flows of', list(self.SOURCES), defaultValue=0),
+                QgsProcessingParameterDateTime('WHEN', 'Past day or hour (UTC)', Qgis.ProcessingDateTimeParameterDataType.DateTime, None, True),
+                QgsProcessingParameterEnum('YEARS', 'Once in', [f'{y} years' for y in noaa.YEARS], defaultValue=4),
+                QgsProcessingParameterEnum('HOW', 'Over all the hours, use the', [h + ' flow' for h in self.HOW], defaultValue=0),
+                advanced(number('ORDER', 'Leave out streams below this stream order', 1, 1, 12, whole=True)), advanced(number('TIMES', 'Multiply the flows by', 1.0, 0.001, 1000)),
+                QgsProcessingParameterFileDestination('FLOWS', 'Flows', 'CSV files (*.csv)')]
+
+    def processAlgorithm(self, p, context, feedback):
+        def work():
+            folder = model.find(self.parameterAsFile(p, 'FOLDER', context)); stop = feedback.isCanceled; ids = model.features(model.ratings(folder, feedback.pushInfo)); least = self.parameterAsInt(p, 'ORDER', context)
+            if not ids:
+                raise Trouble('No rating curves were found in this folder. Choose the watershed folder, the one with "branches" inside.')
+            if least > 1:
+                order = noaa.orders(str(folder)); ids = {i for i in ids if order.get(i, 0) >= least}; feedback.pushInfo(f'{len(ids)} rivers of order {least} or more')
+            when = self.parameterAsDateTime(p, 'WHEN', context)
+            q = get_flows(huc_of(folder), ids, self.parameterAsEnum(p, 'SOURCE', context), when.date().toPyDate() if when.isValid() else None, when.time().hour() if when.isValid() else 0,
+                          noaa.YEARS[self.parameterAsEnum(p, 'YEARS', context)], self.HOW[self.parameterAsEnum(p, 'HOW', context)], feedback.setProgressText, lambda f: feedback.setProgress(100 * f), stop, feedback.pushInfo)
+            times = self.parameterAsDouble(p, 'TIMES', context); path = noaa.write_flows(self.parameterAsFileOutput(p, 'FLOWS', context), {i: v * times for i, v in q.items()})
+            feedback.pushInfo(f'{len(q)} rivers, the largest at {max(q.values()) * times:,.1f} m³/s'); return {'FLOWS': path}
+        return simple(work) or {}
+
+
+def home():
+    """Where downloads are kept between projects."""
+    from qgis.core import QgsApplication
+    return os.path.join(QgsApplication.qgisSettingsDirPath(), 'hydrology')
+
+
+def huc_of(folder):
+    """The watershed number: the folder's name, or a parent's (FIMserv nests them)."""
+    for part in reversed(os.path.abspath(str(folder)).split(os.sep)):
+        digits = part.rsplit('_', 1)[-1]
+        if len(digits) == 8 and digits.isdigit():
+            return digits
+    raise Trouble('The folder is not named after its watershed. Give it the 8-digit number as its name, for example 07070006.')
+
+
+def get_flows(huc, ids, source, day, hour, years, how, say, progress, stop, tell=lambda s: None):
+    """source counts through FlowsTool.SOURCES."""
+    noaa.lower48(huc)
+    if source == 5:
+        q = noaa.rare(huc, years, say, stop); q = {i: v for i, v in q.items() if i in ids}
+        if not q:
+            raise Trouble('NOAA has no flood sizes for the rivers here.')
+        return q
+    if source in (3, 4):
+        if day is None:
+            raise Trouble('Choose the past day.')
+        urls = noaa.past(day, hour if source == 4 else None)
+    else:
+        urls, made = noaa.forecast((noaa.SHORT, noaa.LONG, noaa.NOW)[source], stop); tell(f'National Water Model, {made:%Y-%m-%d %H}:00 UTC')
+    return noaa.flows(urls, ids, how, say, progress, stop)
+
+
 class NoaaTool(Tool):
-    key, title, group_name = 'noaa', 'Flood depth from NOAA HAND data', 'HAND flood mapping'
+    key, title, group_name = 'noaa', '3. Map the flood', NOAA_GROUP
     help = ("Maps a flood from the HAND data NOAA's Office of Water Prediction publishes for each watershed (HUC8), as FIMserv downloads it. "
-            'Choose the watershed folder, the one with "branches" inside, and a CSV of flows with feature_id and discharge in m³/s.\n\n'
+            'Choose the watershed folder, the one with "branches" inside, and a CSV of flows with feature_id and discharge in m³/s, or give the same depth of water to every river.\n\n'
             'Every branch is mapped, and where branches overlap the deepest water counts.')
 
     def inputs(self):
         return [QgsProcessingParameterFile('FOLDER', 'Watershed folder', Qgis.ProcessingFileParameterBehavior.Folder),
-                QgsProcessingParameterFile('FLOWS', 'Flows (feature_id, discharge)', extension='csv'),
+                QgsProcessingParameterFile('FLOWS', 'Flows (feature_id, discharge)', extension='csv', optional=True),
+                number('LEVEL', 'Or the same depth of water in every river (m)', None, 0.01, 25, optional=True),
+                advanced(number('LEAST', 'Leave out water shallower than (m)', 0.03, 0, 5)),
                 QgsProcessingParameterRasterDestination('DEPTH', 'Flood depth')]
 
     def processAlgorithm(self, p, context, feedback):
-        flows = read_flows(self.parameterAsFile(p, 'FLOWS', context))
-        feedback.pushInfo(f'{len(flows)} flows')
-        try:
-            d, used = model.noaa_depth(self.parameterAsFile(p, 'FOLDER', context), flows, feedback.pushInfo, feedback.isCanceled)
-        except (ValueError, StopIteration) as e:
-            raise QgsProcessingException(str(e))
         path = self.parameterAsOutputLayer(p, 'DEPTH', context)
-        raster.write(path, d, 'Flood depth (m)'); style.after(context, path, style.depth)
+
+        def work():
+            file, level = self.parameterAsFile(p, 'FLOWS', context), self.parameterAsDouble(p, 'LEVEL', context) if p.get('LEVEL') is not None else None
+            if bool(file) == (level is not None):
+                raise Trouble('Give a file of flows or a depth of water, one of the two.')
+            q = read_flows(file) if file else None; r = model.noaa_flood(self.parameterAsFile(p, 'FOLDER', context), path, q, level, least=self.parameterAsDouble(p, 'LEAST', context), say=feedback.pushInfo, progress=lambda f: feedback.setProgress(100 * f), stop=feedback.isCanceled)
+            if not r['reaches']:
+                raise Trouble('None of the flows belong to rivers in this watershed.' if q else 'No river here can be flooded.')
+            feedback.pushInfo(f'Flooded: {r["area_km2"]:,.2f} km², volume {r["volume_m3"]:,.0f} m³, deepest {r["deepest_m"]:.2f} m'); return r
+        r = simple(work)
+        if not r:
+            return {}
+        if r['cells']:
+            style.after(context, path, style.depth)
         return {'DEPTH': path}
 
 
-ALL = (TerrainTool, FloodTool, NoaaTool)
+ALL = (TerrainTool, FloodTool, DownloadTool, FlowsTool, NoaaTool)

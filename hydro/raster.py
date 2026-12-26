@@ -89,23 +89,33 @@ def read(path, band=1, whole=False):
     return Grid(a, ds.GetGeoTransform(), ds.GetProjection())
 
 
-def write(path, grid, description=''):
-    """A compressed, tiled GeoTIFF with overviews, so big rasters stay quick to draw."""
-    a = grid.array
-    kind, nodata, predictor = ((gdal.GDT_Float32, -9999.0, 3) if a.dtype.kind == 'f' else
-                               (gdal.GDT_Byte, 255, 2) if a.dtype == np.uint8 else (gdal.GDT_Int32, 0, 2))
-    ds = gdal.GetDriverByName('GTiff').Create(str(path), a.shape[1], a.shape[0], 1, kind,
+def create(path, shape, transform, wkt, kind='f', description=''):
+    """An empty compressed, tiled GeoTIFF, to be filled and then finished."""
+    kind, nodata, predictor = {'f': (gdal.GDT_Float32, -9999.0, 3), 'b': (gdal.GDT_Byte, 255, 2), 'i': (gdal.GDT_Int32, 0, 2)}[kind]
+    ds = gdal.GetDriverByName('GTiff').Create(str(path), shape[1], shape[0], 1, kind,
                                               ['TILED=YES', 'COMPRESS=DEFLATE', f'PREDICTOR={predictor}', 'BIGTIFF=IF_SAFER', 'NUM_THREADS=ALL_CPUS'])
-    ds.SetGeoTransform(grid.transform)
-    if grid.wkt:
-        ds.SetProjection(grid.wkt)
+    ds.SetGeoTransform(transform)
+    if wkt:
+        ds.SetProjection(wkt)
     b = ds.GetRasterBand(1); b.SetNoDataValue(nodata); b.SetDescription(description)
-    b.WriteArray(np.where(np.isnan(a), nodata, a).astype(np.float32) if a.dtype.kind == 'f' else a)
-    levels = [n for n in (2, 4, 8, 16, 32, 64) if max(a.shape) / n > 256]
+    return ds
+
+
+def finish(ds, smooth=True, statistics=True):
+    """Overviews, so big rasters stay quick to draw, and statistics for the colors."""
+    levels = [n for n in (2, 4, 8, 16, 32, 64) if max(ds.RasterXSize, ds.RasterYSize) / n > 256]
     if levels:
-        ds.BuildOverviews('AVERAGE' if a.dtype.kind == 'f' else 'NEAREST', levels)
-    b.ComputeStatistics(True) if np.isfinite(a).any() and a.dtype != np.uint8 else None
+        ds.BuildOverviews('AVERAGE' if smooth else 'NEAREST', levels)
+    if statistics:
+        ds.GetRasterBand(1).ComputeStatistics(True)
     ds.FlushCache()
+
+
+def write(path, grid, description=''):
+    a = grid.array; real = a.dtype.kind == 'f'
+    ds = create(path, a.shape, grid.transform, grid.wkt, 'f' if real else 'b' if a.dtype == np.uint8 else 'i', description)
+    ds.GetRasterBand(1).WriteArray(np.where(np.isnan(a), -9999.0, a).astype(np.float32) if real else a)
+    finish(ds, real, np.isfinite(a).any() and a.dtype != np.uint8)
     return str(path)
 
 

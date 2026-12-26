@@ -1,15 +1,51 @@
 """Shared pieces for the dock panels: a home in the Plugins menu, a toolbar button, and touch-sized controls."""
 import os
 
-from qgis.core import QgsApplication
+from qgis.core import QgsApplication, QgsSettings
 from qgis.gui import QgsDockWidget, QgsMapToolEmitPoint
-from qgis.PyQt.QtCore import Qt, pyqtSignal
+from qgis.PyQt.QtCore import QStandardPaths, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QAction, QIcon
-from qgis.PyQt.QtWidgets import QComboBox, QScrollArea, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QButtonGroup, QComboBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from .algs import Provider
+from .net import Trouble
 
 MENU = 'Hydrology'
+PRO = 'hydrology/pro'                                # one choice for all the hydrology panels
+
+
+def words(text):
+    q = QLabel(text); q.setWordWrap(True); return q
+
+
+def big(text):
+    b = QPushButton(text); b.setMinimumHeight(44); return b
+
+
+def place(project, name='Hydrology'):
+    """A folder the person can find: beside the project, or in Documents."""
+    for top in (project, QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation), os.path.join(QgsApplication.qgisSettingsDirPath(), 'hydrology')):
+        if top:
+            try:
+                folder = os.path.join(top, name); os.makedirs(folder, exist_ok=True); test = os.path.join(folder, '.try')
+                with open(test, 'w'):
+                    pass
+                os.remove(test); return folder
+            except OSError:
+                pass
+    raise Trouble('There is no folder to save in. Save the project first.')
+
+
+def saved(path):
+    """Where a result went, short enough for a panel."""
+    folder, name = os.path.split(path); return f'<br>Saved as {name} in the folder {os.path.basename(folder)}.'
+
+
+def fresh(folder, name, end):
+    name = ''.join(c if c.isalnum() or c in ' -_,.' else '_' for c in name.replace(':', '')); path, k = os.path.join(folder, name + end), 2
+    while os.path.exists(path):
+        path = os.path.join(folder, f'{name} ({k}){end}'); k += 1
+    return path
 
 
 class BasePlugin:
@@ -54,9 +90,47 @@ class BasePlugin:
 class Panel(QWidget):
     def __init__(self, iface):
         super().__init__()
-        self.iface = iface; self.box = QVBoxLayout(self); self.box.setSpacing(8)
+        self.iface = iface; self.box = QVBoxLayout(self); self.box.setSpacing(8); self.pro, self._only = None, {True: [], False: []}
+        row = QHBoxLayout(); row.setSpacing(0); self._modes = QButtonGroup(self)
+        for pro, text, tip in ((False, 'Easy', 'The few choices that matter, with good settings for the rest'), (True, 'Pro', 'Every setting')):
+            b = QPushButton(text); b.setCheckable(True); b.setMinimumHeight(36); b.setToolTip(tip); b.setStyleSheet('QPushButton:checked { background: palette(highlight); color: palette(highlighted-text); font-weight: bold; }'); self._modes.addButton(b, int(pro)); row.addWidget(b)
+        self._modes.idClicked.connect(lambda i: self.set_mode(bool(i))); self.box.addLayout(row)
+
+    def only(self, pro, *widgets):
+        """These are shown in one mode only. A widget in a form takes its label along."""
+        for w in widgets:
+            form = w.parentWidget().layout() if w.parentWidget() else None; self._only[pro].append(w)
+            for f in [form] + (form.findChildren(QFormLayout) if form else []):
+                label = f.labelForField(w) if isinstance(f, QFormLayout) else None
+                if label:
+                    self._only[pro].append(label)
+
+    def set_mode(self, pro, keep=True):
+        self.pro = pro; self._modes.button(int(pro)).setChecked(True)
+        if keep:
+            QgsSettings().setValue(PRO, pro)
+        for mode, widgets in self._only.items():
+            for w in widgets:
+                w.setVisible(mode == pro)
+        self.mode_changed()
+
+    def mode_changed(self): pass
+
+    def tell(self, text, trouble=False):
+        """The line that says what happened. Needs self.said, a label."""
+        self.said.setText(f'<b>{text}</b>' if trouble else text); self.said.setVisible(bool(text))
+        if text:
+            QTimer.singleShot(50, self._see)
+
+    def _see(self):
+        area = self.parentWidget() and self.parentWidget().parentWidget()
+        if isinstance(area, QScrollArea) and self.said.isVisible():
+            area.ensureWidgetVisible(self.said)
 
     def showEvent(self, e):
+        pro = QgsSettings().value(PRO, False, type=bool)
+        if pro != self.pro:
+            self.set_mode(pro, keep=False)
         super().showEvent(e); area = self.parentWidget().parentWidget()              # sizes are only right once it is on screen
         area.setMinimumWidth(self.minimumSizeHint().width() + area.verticalScrollBar().sizeHint().width() + 2 * area.frameWidth())
 

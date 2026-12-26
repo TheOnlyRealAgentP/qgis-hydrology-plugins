@@ -6,9 +6,22 @@ By Harrison Stewart. AGPL-3.0-or-later.
 
 | Plugin | What it does |
 |---|---|
-| **HAND Flood Modeler** | Elevation raster → streams, catchments, height above nearest drainage, rating curves → flood depth. Also reads NOAA's HAND data and FIMserv flow files. |
+| **HAND Flood Modeler** | Tap a river → flood map, from NOAA's public data. Or an elevation raster → streams, height above nearest drainage, rating curves → flood depth. |
 | **Bathymetry** | Soundings → river bed, estimated channels, storage tables, survey change, cross sections with Manning flow. |
 | **Engineering Map Sheet** | The map on screen → a finished sheet with title block, legend, scale, notes and revision table. |
+
+## Easy and Pro
+
+Every panel has the two buttons at the top. The choice is remembered and counts for all three.
+
+- **Easy** asks only what it has to. For a flood in the United States: tap your river, choose how much water, press *Map the flood*. Anywhere else: choose an elevation raster, press *Find the streams*, move the slider.
+- **Pro** shows every setting and opens the tools one by one, so they can also be used in models, batch runs and scripts.
+
+![Easy mode: the 50-year flood of the Kickapoo River at Gays Mills, Wisconsin](docs/images/easy-flood.png)
+
+*Street map © OpenStreetMap contributors.*
+
+How much water can be the National Water Model's forecast for the next 18 hours, any day from February 1979 to January 2023, the flood that comes once in 2, 5, 10, 25 or 50 years, one depth in every river, or your own CSV of flows.
 
 ![HAND Flood Modeler: the flood follows the slider, and a tapped reach shows its rating curve](docs/images/hand-flood-modeler.png)
 
@@ -27,11 +40,40 @@ In QGIS: **Plugins → Manage and Install Plugins → Install from ZIP**. The pa
 
 ```
 core/      Rust: flow directions, drainage area, reaches, HAND, river coordinates, interpolation
-hydro/     shared Python: core.py (engine), raster.py (GDAL), stats.py, chart.py (Qt charts), style.py, panel.py, algs.py
+hydro/     shared Python: core.py (engine), raster.py (GDAL), net.py (downloads), job.py (background work), stats.py, chart.py (Qt charts), style.py, panel.py, algs.py
 plugins/   one folder per plugin; each links to hydro/, and pack.py copies it in
 maps/      scripts that draw the sheets below from open data
 tests/     checks with known answers, plus runs inside a real QGIS
 ```
+
+### A flood from NOAA's data, step by step as FIMserv does it
+
+| Step | FIMserv | Here |
+|---|---|---|
+| Find the watershed | `getIntersectedHUC8ID` | USGS watershed service |
+| HAND data | `DownloadHUC8`, with the AWS program | the same public files over plain HTTPS |
+| Flows by `feature_id` | National Water Model, past and forecast | the same model, past and forecast |
+| Map | NOAA's `inundate_mosaic_wrapper.py` | [`noaa_flood()`](plugins/hand_modeler/model.py), the same rules |
+
+**No key, token or sign-in is used anywhere.** Every address is in [noaa.py](plugins/hand_modeler/noaa.py) and opens in a web browser.
+
+The result was compared with NOAA's own program for the Kickapoo River, 58 million cells. In the 50-year flood both wet the same 1,220,790 cells, and in the flood of August 28, 2018 the same 201,815. The depths agree to less than 0.001 mm.
+
+A forecast file holds every river of the country, 14 MB for one hour. Only the flows are read out of it, about 2 MB:
+
+```python
+ds = gdal.Open(f'HDF5:"/vsicurl/{url}"://streamflow')
+```
+
+The rating curves come from NOAA's one small table of the watershed (1.9 MB) and not from the CSV of every branch (68 MB). It holds the same numbers. The map is made block by block, so a large watershed doesn't need more memory than a small one:
+
+```python
+deep = (np.rint(top * 1000) - z) / 1000        # whole millimeters, rounded as NOAA rounds them
+part = out[a - r0:b - r0, c - c0:d - c0]
+np.fmax(part, deep, out=part)                  # where branches overlap, the deepest water counts
+```
+
+Downloads go on where they stopped, are checked with the MD5 sum when the server gives one, and can be cancelled. A watershed is downloaded once and then works without internet.
 
 ### A flood from one elevation raster
 
@@ -191,15 +233,19 @@ $ python tests/test_core.py     Rust and numpy give the same answer; a V-shaped 
 $ python tests/test_hand.py     floods one NOAA reach to 3.048 m: 3,115 wet cells, exactly what NOAA's own table counts
 $ python tests/test_bathy.py    sections, storage of a cone, survey change, a river that turns back on itself
 $ python tests/test_stats.py    Log-Pearson III against scipy
+$ python tests/test_noaa.py     downloads that are cut off, damaged or refused, and broken files of flows
 $ tests/run-in-qgis.sh OUT      every tool and panel inside QGIS
+$ tests/all-easy.sh OUT noaa past tools own bathy sheet      the easy and pro panels, used the way a person would
 ```
 
 ## Limits
 
+- NOAA's HAND data and the National Water Model flows cover the lower 48 states here. Elsewhere, use your own elevation raster.
+- Flows of the "once in so many years" kind are NOAA's estimates for each river of the model, worked out with Bulletin 17C going by their field names. For a design, use a gauge or a study.
 - HAND floods each reach on its own. It knows nothing of levees, bridges, culverts or backwater.
 - Estimated channels use regional averages (Bieger et al. 2015). They are a stand-in where no survey exists.
 - Manning flow assumes steady, uniform flow. Not for design or permits without an engineer's review.
 
 ## Credits
 
-Barnes, Lehman and Mulla (2014), Priority-Flood. Nobre et al. (2011), HAND. Zheng et al. (2018), synthetic rating curves. Bieger et al. (2015), bankfull equations. HAND data: NOAA Office of Water Prediction. Terrain: USGS 3D Elevation Program and NOAA NCEI. Roads, rivers and buildings: © OpenStreetMap contributors. State outlines: Natural Earth. Design rainfall: NOAA Atlas 14. Rivers: HydroRIVERS (Lehner and Grill 2013). Stream gauges and yearly peaks: USGS National Water Information System. Wetness index: Beven and Kirkby (1979). Travel time: Maidment and others (1996). Earthquakes and faults: USGS earthquake catalog and Quaternary Fault and Fold Database. Counties and population: U.S. Census Bureau. Land cover: National Land Cover Database, USGS and MRLC. Tool icons: QGIS.
+Barnes, Lehman and Mulla (2014), Priority-Flood. Nobre et al. (2011), HAND. Zheng et al. (2018), synthetic rating curves. Bieger et al. (2015), bankfull equations. HAND data: NOAA Office of Water Prediction, hosted by CIROH. Flows: NOAA National Water Model. Watersheds: USGS Watershed Boundary Dataset. The three steps follow FIMserv (Supath Dhital and others, University of Alabama). Terrain: USGS 3D Elevation Program and NOAA NCEI. Roads, rivers and buildings: © OpenStreetMap contributors. State outlines: Natural Earth. Design rainfall: NOAA Atlas 14. Rivers: HydroRIVERS (Lehner and Grill 2013). Stream gauges and yearly peaks: USGS National Water Information System. Wetness index: Beven and Kirkby (1979). Travel time: Maidment and others (1996). Earthquakes and faults: USGS earthquake catalog and Quaternary Fault and Fold Database. Counties and population: U.S. Census Bureau. Land cover: National Land Cover Database, USGS and MRLC. Tool icons: QGIS.

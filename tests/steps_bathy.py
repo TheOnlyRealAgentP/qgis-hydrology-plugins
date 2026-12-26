@@ -32,7 +32,7 @@ def run(iface, processing, root, out, say, grab):
     say([[a for a in f.attributes()] for f in x['OUT'].getFeatures()][:2])
     dem = QgsRasterLayer(str(root / 'testdata/kickapoo_dem_10m.tif'), 'Elevation')
     say(processing.run('bathymetry:carve', dict(DEM=dem, UNIT=0, REGION=4, SHAPE=0, AREA=5, WIDER=1, DEEPER=1, OUT=str(out / 'carved.tif'), CUT=str(out / 'cut.tif'))))
-    b.show(True); p = b.dock.widget().widget(); p.bed.setLayer(src); iface.mapCanvas().setExtent(src.extent()); settle(iface)
+    b.show(True); p = b.dock.widget().widget(); p.set_mode(True); p.bed.setLayer(src); iface.mapCanvas().setExtent(src.extent()); settle(iface)
     p.end(QgsPointXY(579500, 4076500)); p.end(QgsPointXY(590500, 4062000)); settle(iface); say(p.note.text()); p.slope.setValue(0); p.level.setValue(1000); assert p.rating.isHidden() and '³/s' not in p.note.text(), p.note.text(); say(p.note.text()); grab('bathy-panel')
     p.unit.setCurrentIndex(1); p.unit.setCurrentIndex(0); p.before.setLayer(bed); settle(iface); b.show(False)
     m.show(True); settle(iface); q = m.dock.widget().widget(); q.title.setText('Monterey Canyon'); q.subtitle.setText('California'); q.author.setText('Harrison Stewart'); q.feet.setCurrentIndex(1); q.notes.setPlainText('Not for navigation.\nTest sheet.')

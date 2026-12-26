@@ -70,10 +70,25 @@ class Provider(QgsProcessingProvider):
 
 def read_flows(path):
     """{id: flow in m3/s} from a CSV with an id column and a discharge column, as FIMserv writes them."""
-    with open(path, newline='', encoding='utf-8-sig') as f:
-        rows = csv.reader(f)
-        head = [h.strip().lower() for h in next(rows)]
-        ids = next((i for i, h in enumerate(head) if h in ('feature_id', 'hydroid', 'reach_id', 'comid', 'id')), 0)
-        q = next((i for i, h in enumerate(head) if h.startswith(('discharge', 'flow', 'streamflow', 'q'))), 1)
-        scale = 0.028316846592 if 'cfs' in head[q] or 'ft3' in head[q] else 1.0
-        return {int(float(r[ids])): float(r[q]) * scale for r in rows if len(r) > max(ids, q) and r[q].strip()}
+    try:
+        with open(path, newline='', encoding='utf-8-sig') as f:
+            rows = csv.reader(f)
+            head = [h.strip().lower() for h in next(rows, [])]
+            if len(head) < 2:
+                raise ValueError('The file of flows needs two columns: feature_id and discharge.')
+            ids = next((i for i, h in enumerate(head) if h in ('feature_id', 'hydroid', 'reach_id', 'comid', 'id')), 0)
+            q = next((i for i, h in enumerate(head) if h.startswith(('discharge', 'flow', 'streamflow', 'q')) and i != ids), 1 if ids == 0 else 0)
+            scale = 0.028316846592 if 'cfs' in head[q] or 'ft3' in head[q] or 'ft³' in head[q] else 1.0; out = {}
+            for k, r in enumerate(rows, 2):
+                if len(r) > max(ids, q) and r[ids].strip() and r[q].strip():
+                    try:
+                        i, v = int(float(r[ids])), float(r[q]) * scale
+                    except (ValueError, OverflowError):
+                        raise ValueError(f'Line {k} of the file of flows is not two numbers: "{r[ids]}", "{r[q]}".')
+                    if v == v and v >= 0:                              # missing values are written as NaN or a negative number
+                        out[i] = v
+    except UnicodeDecodeError:
+        raise ValueError('The file of flows is not a CSV text file.')
+    if not out:
+        raise ValueError('The file of flows has no flows in it.')
+    return out

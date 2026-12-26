@@ -1,13 +1,13 @@
 [general]
 name=HAND Flood Modeler
-version=0.1.2
+version=0.2.0
 qgisMinimumVersion=3.40
 qgisMaximumVersion=4.99
 supportsQt6=True
 author=Harrison Stewart
 email=noreply@github.com
 description=Flood maps from terrain with Height Above Nearest Drainage (HAND)
-about=Turns an elevation raster into streams, catchments, HAND and synthetic rating curves, then into flood depth for any flow or stage. Reads NOAA Office of Water Prediction HAND folders as downloaded by FIMserv, and discharge files with feature_id and discharge columns. A live slider shows the flood rise on the map.
+about=Easy mode: tap your river, choose how much water, and get a flood map from NOAA's public data. No key or sign-in is needed. Pro mode: every setting, step by step. Turns an elevation raster into streams, catchments, HAND and synthetic rating curves, then into flood depth for any flow or stage. Downloads NOAA Office of Water Prediction HAND data and National Water Model flows, or reads the folders and discharge files FIMserv makes. A live slider shows the flood rise on the map.
 category=Raster
 tags=hydrology,flood,HAND,inundation,rating curve,National Water Model,FIMserv
 icon=icon.svg

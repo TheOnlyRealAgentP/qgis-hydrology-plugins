@@ -30,7 +30,7 @@ class SheetPanel(Panel):
             form.addRow(text, w)
         make = QPushButton('Make the sheet'); make.setMinimumHeight(40); make.clicked.connect(lambda: self.make())
         self.note = QLabel('The sheet shows what is on the map now. Zoom to the area first.'); self.note.setWordWrap(True)
-        self.add(form, self.seal, self.note, make); self.feet.currentIndexChanged.connect(self.scales); self.scales()
+        self.add(form, self.seal, self.note, make); self.box.addStretch(1); self.only(True, self.subtitle, self.project, self.number, self.status, self.scale, self.vertical, self.notes, self.sources, self.seal); self.feet.currentIndexChanged.connect(self.scales); self.scales()
 
     def scales(self):
         self.scale.clear(); self.scale.addItem('Fit the view', 0)

@@ -29,8 +29,8 @@ def test_noaa_numbers():
     i = 17360001; s, q = r.curve[i]; k = 10
     with tempfile.TemporaryDirectory() as one:                         # only this branch: reach numbers repeat in the others
         (Path(one) / 'branches').mkdir(); (Path(one) / 'branches/0').symlink_to(b)
-        d, used = model.noaa_depth(one, {i: q[k]}, by='reach')
-    assert used == 1 and int(np.isfinite(d.array).sum()) == 3115 and abs(r.stage(i, q[k]) - 3.048) < 1e-6
+        n = model.noaa_flood(one, Path(one) / 'd.tif', {i: q[k]}, by='reach', least=0); d = raster.read(Path(one) / 'd.tif')
+    assert n['branches'] == 1 and n['cells'] == int(np.isfinite(d.array).sum()) == 3115 and abs(r.stage(i, q[k]) - 3.048) < 1e-6
 
 
 def test_ids_are_never_mixed():

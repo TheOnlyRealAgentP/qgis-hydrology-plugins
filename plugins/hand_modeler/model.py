@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from .hydro import core, raster
+from .hydro.net import Stopped
 
 STAGES = np.arange(84) * 0.3048                 # every foot up to 25 m, the same steps NOAA uses
 
@@ -112,7 +113,10 @@ class Rating:
 
     def __init__(self, path):
         with open(path, newline='', encoding='utf-8-sig') as f:
-            rows = csv.reader(f); head = [h.strip() for h in next(rows)]
+            rows = csv.reader(f); head = [h.strip() for h in next(rows, [])]
+            lost = [k for k in ('HydroID', 'feature_id', 'stage', 'discharge_cms') if k not in head]
+            if lost:
+                raise ValueError(f'{os.path.basename(str(path))} has no column named {lost[0]}.')
             want = {k: head.index(k) for k in ('HydroID', 'feature_id', 'stage', 'discharge_cms')}
             small, lake = (head.index(k) if k in head else None for k in ('HydroID Int16', 'LakeID'))
             self.curve, self.feature, self.code, self.lake = {}, {}, {}, set()
@@ -126,6 +130,36 @@ class Rating:
                 q = r[want['discharge_cms']]
                 self.curve[i][0].append(float(r[want['stage']])); self.curve[i][1].append(float(q) if q and q != '-999' else np.nan)
         self.curve = {i: (np.array(s), np.array(q)) for i, (s, q) in self.curve.items()}
+
+    @classmethod
+    def branches(cls, path):
+        """{branch: Rating} from NOAA's table of a whole watershed (Parquet), which is far smaller than the CSVs."""
+        from osgeo import gdal
+        want = ('branch_id', 'HydroID', 'feature_id', 'stage', 'discharge_cms', 'LakeID')
+        ds = gdal.OpenEx(str(path), gdal.OF_VECTOR); layer = ds.GetLayer(0); names = [f.GetName() for f in layer.schema]
+        layer.SetIgnoredFields([n for n in names if n not in want]); lake = 'LakeID' in names
+        try:
+            parts = [{k: np.asarray(v) for k, v in b.items() if k in want} for b in layer.GetArrowStreamAsNumPy(options=['USE_MASKED_ARRAYS=NO'])]
+            t = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+        except (ImportError, RuntimeError, AttributeError):                  # an older GDAL
+            layer.ResetReading(); rows = [[f[k] for k in want if k in names] for f in layer]; t = dict(zip([k for k in want if k in names], map(np.array, zip(*rows))))
+        branch, reach, feature = (t[k].astype(np.int64) for k in want[:3]); s, q = t['stage'].astype(float), t['discharge_cms'].astype(float)
+        q = np.where(q == -999, np.nan, q); lakes = t['LakeID'].astype(float) > 0 if lake else np.zeros(s.size, bool)
+        order = np.lexsort((s, reach, branch)); branch, reach, feature, s, q, lakes = (v[order] for v in (branch, reach, feature, s, q, lakes))
+        cut = np.flatnonzero((np.diff(branch) != 0) | (np.diff(reach) != 0)) + 1; out = {}
+        for a, b in zip(np.r_[0, cut], np.r_[cut, s.size]):
+            r = out.get(int(branch[a]))
+            if r is None:
+                r = out[int(branch[a])] = cls.__new__(cls); r.curve, r.feature, r.code, r.lake = {}, {}, {}, set()
+            i = int(reach[a]); r.curve[i] = s[a:b], q[a:b]; r.feature[i] = int(feature[a]); r.code[i] = i
+            if lakes[a]:
+                r.lake.add(i)
+        return out
+
+    def fit(self, highest):
+        """NOAA's catchment rasters hold reach numbers without their first four digits. This table may not say so."""
+        if self.curve and highest < min(self.code.values()) and min(self.code.values()) >= 10000:
+            self.code = {i: i % 10000 for i in self.code}
 
     def stage(self, i, flow):
         s, q = self.curve[i]; ok = np.isfinite(q)
@@ -157,40 +191,121 @@ def depth(height, catch, stage):
     return np.where(d > 0, d, np.nan).astype(np.float32)
 
 
-def noaa_depth(folder, flows, say=lambda s: None, stop=lambda: False, by='feature'):
-    """Flood depth from a watershed folder of NOAA's HAND data (what FIMserv downloads).
+def find(folder):
+    """The folder that holds "branches", wherever FIMserv or the person put it."""
+    root = Path(folder)
+    if root.name == 'branches':
+        return root.parent
+    if (root / 'branches').is_dir():
+        return root
+    return next((p.parent for p in sorted(root.glob('*/branches')) + sorted(root.glob('*/*/branches'))), root)
+
+
+def _branches(root):
+    """Every branch whose files are all here: (name, height file, catchment file, table file or None)."""
+    whole = (root / 'hydrotable.parquet').exists()
+    for b in sorted((p for p in (root / 'branches').glob('*') if p.is_dir()), key=lambda p: (p.name != '0', p.name)):
+        rem, cat, table = (next(iter(sorted(b.glob(k))), None) for k in ('rem_zeroed_masked_*.tif', 'gw_catchments_reaches_filtered_addedAttributes_*.tif', 'hydroTable_*.csv'))
+        yield b.name, rem, cat, table, bool(rem and cat and (table or whole))
+
+
+def ratings(folder, say=lambda s: None):
+    """{branch name: Rating} for a watershed folder, from the one small table if it is there and readable."""
+    from osgeo import gdal
+    root = find(folder); small = root / 'hydrotable.parquet'
+    if small.exists() and gdal.GetDriverByName('Parquet'):
+        return {str(k): v for k, v in Rating.branches(small).items()}
+    out = {}
+    for name, _, _, table, _ in _branches(root):
+        if table:
+            say(f'Reading the rating curves of branch {name}'); out[name] = Rating(table)
+    return out
+
+
+def features(tables):
+    return {f for r in tables.values() for i, f in r.feature.items() if f > 0 and i not in r.lake}
+
+
+BLOCK = 1024
+
+
+def noaa_flood(folder, path, flows=None, level=None, tables=None, by='feature', least=0.03, say=lambda s: None, progress=lambda f: None, stop=lambda: False):
+    """Flood depth from a watershed folder of NOAA's HAND data (what FIMserv downloads), written to a GeoTIFF.
 
     A watershed is cut into branches that overlap, so a cell can flood from more than one river: the deepest counts.
     Flows go by feature_id. Reach numbers (HydroID) start again in every branch, so they only make sense for one branch.
+    least: water shallower than this (m) is left out, as NOAA's own program does; without it the edges of a flood are noise.
+    level: the same depth of water in every river instead. Works block by block, so memory stays small however large the watershed is.
     """
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
     from osgeo import gdal
-    root = Path(folder)
-    root = next(iter(sorted(root.glob('**/branches'))), root / 'branches')
-    branches = sorted((p for p in root.glob('*') if p.is_dir()), key=lambda p: (p.name != '0', p.name))
-    out, used = None, 0
-    for k, b in enumerate(branches):
-        rem, cat = next(b.glob('rem_zeroed_masked_*.tif'), None), next(b.glob('gw_catchments_reaches_filtered_addedAttributes_*.tif'), None)
-        table = next(b.glob('hydroTable_*.csv'), None)
-        if not (rem and cat and table):
-            say(f'Branch {b.name}: files missing, skipped'); continue
-        stage = Rating(table).stages(flows, by=by)
-        say(f'Branch {b.name}: {len(stage)} reaches have a flow ({k + 1} of {len(branches)})')
-        height, catch = raster.read(rem), raster.read(cat, whole=True)
-        source = gdal.Open(str(rem))
-        if source.GetRasterBand(1).DataType == gdal.GDT_Int16:
-            height.array /= 1000                                      # newer releases store millimeters
-        d = height.like(depth(height.array, catch.array, stage))
-        if out is None:
-            out = d
-        else:
-            r, c = out.rowcol(*(v + s for v, s in zip((d.transform[0], d.transform[3]), (d.transform[1] / 2, d.transform[5] / 2))))
-            r0, c0 = max(r, 0), max(c, 0)
-            r1, c1 = min(r + d.shape[0], out.shape[0]), min(c + d.shape[1], out.shape[1])
-            if r1 > r0 and c1 > c0:
-                part = out.array[r0:r1, c0:c1]
-                np.fmax(part, d.array[r0 - r:r1 - r, c0 - c:c1 - c], out=part)
-        used += 1
-        if stop(): break
-    if out is None:
-        raise ValueError('No HAND branches were found in this folder.')
-    return out, used
+    tables = ratings(folder, say) if tables is None else tables; use, skipped, reaches, base = [], [], set(), None
+    for name, rem, cat, _, whole in _branches(find(folder)):
+        if not whole or name not in tables:
+            skipped.append(name); continue
+        h, c = gdal.Open(str(rem)), gdal.Open(str(cat)); t = h.GetGeoTransform()
+        if (h.RasterXSize, h.RasterYSize) != (c.RasterXSize, c.RasterYSize):
+            skipped.append(name); continue
+        rating = tables[name]; rating.fit(c.GetRasterBand(1).ComputeRasterMinMax(False)[1])
+        stage = rating.stages(flows, by=by) if level is None else {rating.code[i]: level for i in rating.curve if i not in rating.lake}
+        if base is None:
+            base = dict(shape=(h.RasterYSize, h.RasterXSize), t=t, wkt=h.GetProjection())
+        elif not np.allclose((t[1], t[5]), (base['t'][1], base['t'][5])):
+            skipped.append(name); continue
+        reaches |= {(name, i) for i, s in stage.items() if s > 0}
+        table = np.zeros(max(stage, default=0) + 1, np.float32)
+        for i, s in stage.items():
+            table[i] = s
+        if table.any():
+            b = h.GetRasterBand(1)
+            use.append((str(rem), str(cat), int(np.floor((t[3] + t[5] / 2 - base['t'][3]) / base['t'][5])), int(np.floor((t[0] + t[1] / 2 - base['t'][0]) / base['t'][1])),
+                        h.RasterYSize, h.RasterXSize, table, b.DataType == gdal.GDT_Int16, b.GetNoDataValue()))      # newer releases store millimeters
+    if base is None:
+        raise ValueError('No HAND branches were found in this folder. Choose the watershed folder, the one with "branches" inside.')
+    if skipped:
+        say(f'Skipped {len(skipped)} branches with missing or damaged files: {", ".join(skipped[:8])}')
+    say(f'Mapping {len(reaches):,} river reaches with water'); kept = threading.local(); rows, cols = base['shape']
+
+    def files(rem, cat):
+        if not hasattr(kept, 'open'):
+            kept.open = {}
+        if rem not in kept.open:
+            kept.open[rem] = gdal.Open(rem), gdal.Open(cat)
+        return kept.open[rem]
+
+    def block(at):
+        r0, c0 = at; n, m = min(BLOCK, rows - r0), min(BLOCK, cols - c0); out = None
+        for rem, cat, dr, dc, height, width, table, mm, nodata in use:
+            a, b, c, d = max(r0, dr), min(r0 + n, dr + height), max(c0, dc), min(c0 + m, dc + width)
+            if a >= b or c >= d or stop():
+                continue
+            h, k = files(rem, cat); code = k.ReadAsArray(c - dc, a - dr, d - c, b - a)
+            top = np.where((code > 0) & (code < table.size), code, 0) if table.size > 1 else np.zeros(code.shape, int); top = table[top.astype(np.int64)]
+            if not top.any():
+                continue
+            z = h.ReadAsArray(c - dc, a - dr, d - c, b - a); bad = z == nodata if nodata is not None else np.zeros(z.shape, bool)
+            deep = (np.rint(top * 1000) - z) / np.float32(1000) if mm else top - z                 # whole millimeters, rounded as NOAA rounds them
+            deep = deep.astype(np.float32); deep[bad | ~((deep > 0) & (deep >= least - 1e-6))] = np.nan
+            if out is None:
+                out = np.full((n, m), np.nan, np.float32)
+            part = out[a - r0:b - r0, c - c0:d - c0]; np.fmax(part, deep, out=part)
+        return at, out
+
+    ds = raster.create(path, base['shape'], base['t'], base['wkt'], 'f', 'Flood depth (m)'); band = ds.GetRasterBand(1); band.Fill(-9999)
+    cell = raster.Grid(np.empty((1, 1)), base['t'], base['wkt']).cell; wet, volume, deepest = 0, 0.0, 0.0
+    places = [(r, c) for r in range(0, rows, BLOCK) for c in range(0, cols, BLOCK)]; workers = min(4, os.cpu_count() or 1)
+    with ThreadPoolExecutor(workers) as pool:
+        for k in range(0, len(places), workers * 2):                          # a few at a time, so finished blocks don't pile up
+            if stop():
+                raise Stopped()
+            for (r, c), a in pool.map(block, places[k:k + workers * 2]):
+                if a is not None:
+                    ok = np.isfinite(a)
+                    if ok.any():
+                        wet += int(ok.sum()); volume += float(a[ok].sum(dtype=float)); deepest = max(deepest, float(a[ok].max()))
+                        band.WriteArray(np.where(ok, a, np.float32(-9999)), c, r)
+            progress(min(1, (k + workers * 2) / len(places)))
+    raster.finish(ds, statistics=wet > 0); area = cell[0] * cell[1]
+    return dict(path=str(path), branches=len(use), reaches=len(reaches), skipped=skipped, area_km2=wet * area / 1e6, volume_m3=volume * area, deepest_m=deepest, cells=wet)
