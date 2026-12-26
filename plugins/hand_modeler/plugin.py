@@ -86,7 +86,8 @@ class HandPanel(Panel):
     def background(self):
         prj = QgsProject.instance(); layer = QgsRasterLayer('type=xyz&url=https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png&zmax=19&zmin=0', 'OpenStreetMap', 'wms')
         layer.setAttribution('© OpenStreetMap contributors'); prj.addMapLayer(layer); crs = QgsCoordinateReferenceSystem('EPSG:3857'); prj.setCrs(crs)
-        self.look(QgsRectangle(-125, 24, -66, 50)); self.street.hide(); self.tell('Zoom in to your river, then press “Tap your river on the map”.')
+        QTimer.singleShot(300, lambda: self.isVisible() and self.look(QgsRectangle(-125, 24, -66, 50)))         # QGIS itself zooms to a first layer a moment later
+        self.street.hide(); self.tell('Zoom in to your river, then press “Tap your river on the map”.')
 
     def look(self, box, crs='EPSG:4326'):
         c = self.iface.mapCanvas(); to = QgsCoordinateTransform(QgsCoordinateReferenceSystem(crs) if isinstance(crs, str) else crs, c.mapSettings().destinationCrs(), QgsProject.instance())
@@ -169,7 +170,8 @@ class HandPanel(Panel):
             style.depth(layer)
         QgsProject.instance().addMapLayer(layer); c = self.iface.mapCanvas()
         try:
-            seen = QgsCoordinateTransform(layer.crs(), c.mapSettings().destinationCrs(), QgsProject.instance()).transformBoundingBox(layer.extent()).intersects(c.extent())
+            box = QgsCoordinateTransform(layer.crs(), c.mapSettings().destinationCrs(), QgsProject.instance()).transformBoundingBox(layer.extent())
+            seen = box.intersects(c.extent()) and c.extent().width() < 8 * box.width()          # from too far away a flood is a dot
         except QgsCsException:
             seen = False
         if alone or not seen:

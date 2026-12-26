@@ -23,7 +23,7 @@ def there(lon, lat):
 def noaa(iface, processing, root, out, say, grab, hand, p):
     from plugins.hand_modeler import plugin
     from .steps import settle
-    settle(iface, 500); grab('easy-start'); p.background(); settle(iface, 2500); p.look(plugin.QgsRectangle(-91.1, 43.3, -90.5, 43.9)); settle(iface, 2500); grab('easy-map')
+    settle(iface, 500); grab('easy-start'); p.background(); assert 'Zoom in' in p.said.text(), p.said.text(); settle(iface, 2500); us = iface.mapCanvas().extent(); assert us.width() < 2.5e7 and us.xMaximum() < 0, us.toString(); p.look(plugin.QgsRectangle(-91.1, 43.3, -90.5, 43.9)); settle(iface, 2500); grab('easy-map')
     p.flood(); assert 'First choose where' in p.said.text()
     p.chosen(there(-40, 35)); until(p); say('sea:', p.said.text()); assert 'no US watershed' in p.said.text() and not p.spot
     p.chosen(there(-90.72, 43.57)); until(p); say(p.found.text()); assert p.spot[0] == '07070006'
@@ -41,7 +41,7 @@ def shot(iface, processing, root, out, say, grab, hand, p):
     """The picture in the README."""
     from plugins.hand_modeler import plugin
     from .steps import settle
-    hand.dock.widget().setMinimumWidth(330); p.background(); town = plugin.QgsRectangle(-90.885, 43.295, -90.82, 43.335); p.look(town); p.chosen(there(-90.85, 43.32)); until(p); p.water.setCurrentIndex(plugin.YEARS); p.flood(); until(p); p.look(town); iface.messageBar().clearWidgets(); settle(iface, 5000); say(p.said.text()); grab('shot')
+    hand.dock.widget().setMinimumWidth(330); p.background(); settle(iface, 800); town = plugin.QgsRectangle(-90.885, 43.295, -90.82, 43.335); p.look(town); p.chosen(there(-90.85, 43.32)); until(p); p.water.setCurrentIndex(plugin.YEARS); p.flood(); until(p); p.look(town); iface.messageBar().clearWidgets(); settle(iface, 5000); say(p.said.text()); grab('shot')
 
 
 def own(iface, processing, root, out, say, grab, hand, p):
@@ -95,6 +95,28 @@ def bathy(iface, processing, root, out, say, grab, hand, p):
     q.set_mode(True); settle(iface, 500); assert not q.slope.isHidden() and q.jobs.isHidden(); say(q.note.text()); grab('bathy-pro'); q.set_mode(False); b.unload()
 
 
+def phone(iface, processing, root, out, say, grab, hand, p):
+    """An upright phone: every panel must fit the width, below the map, and a flood must be in view."""
+    from plugins import bathymetry, map_sheet
+    from plugins.hand_modeler import plugin
+
+    from .steps import settle
+    hand.unload(); w = iface.mainWindow(); docks = [d for d in w.findChildren(plugin.QWidget) if d.inherits('QDockWidget') and d.isVisible()]
+    if w.width() > 700:                                      # not a phone: make the window as small as one
+        [d.hide() for d in docks]; w.setMinimumSize(0, 0); w.resize(412, 860); settle(iface, 500)
+    say('window', w.width(), w.height())
+    for m in (bathymetry, map_sheet):
+        q = m.classFactory(iface); q.initGui(); q.show(True); settle(iface, 600); inside(w, q.dock, say); grab('phone-' + q.key); q.unload()
+    hand.initGui(); hand.show(True); settle(iface, 600); q = hand.dock.widget().widget(); inside(w, hand.dock, say); q.background(); settle(iface, 1500); q.chosen(there(-90.72, 43.57)); until(q); q.water.setCurrentIndex(plugin.LEVEL); q.flood(); until(q); settle(iface, 2500)
+    say(q.said.text(), iface.mapCanvas().extent().width()); assert iface.mapCanvas().extent().width() < 1.5e6; grab('phone-flood')
+
+
+def inside(w, dock, say):
+    from qgis.PyQt.QtCore import QPoint
+    a = dock.mapTo(w, QPoint(0, 0)); say(dock.windowTitle(), a.x(), a.y(), dock.width(), dock.height()); assert a.x() >= 0 and a.x() + dock.width() <= w.width() + 1, 'the panel does not fit'
+    assert dock.height() > 200, 'too low to use'
+
+
 def sheet(iface, processing, root, out, say, grab, hand, p):
     from plugins import map_sheet
 
@@ -107,7 +129,7 @@ def sheet(iface, processing, root, out, say, grab, hand, p):
 def run(iface, processing, root, out, say, grab):
     from plugins import hand_modeler
     hand = hand_modeler.classFactory(iface); hand.initGui(); hand.show(True); iface.mainWindow().resize(1600, 1000); p = hand.dock.widget().widget(); p.set_mode(False); part = os.environ.get('HYDRO_PART', 'own')
-    part = {'noaa': noaa, 'past': noaa, 'shot': shot, 'own': own, 'tools': tools, 'bathy': bathy, 'sheet': sheet}[part]
+    part = {'noaa': noaa, 'past': noaa, 'shot': shot, 'own': own, 'tools': tools, 'bathy': bathy, 'sheet': sheet, 'phone': phone}[part]
     try:
         part(iface, processing, root, out, say, grab, hand, p)
     finally:

@@ -75,12 +75,15 @@ class BasePlugin:
             self.dock = QgsDockWidget(self.title, self.iface.mainWindow()); self.dock.setObjectName(self.key + 'Dock')
             area = QScrollArea(); area.setWidgetResizable(True); area.setWidget(inside); inside.fit(); area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.dock.setWidget(area)
             self.dock.visibilityChanged.connect(self.action.setChecked)
-            self.iface.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.dock)
+            w = self.iface.mainWindow(); self.phone = w.width() < 700 and w.height() > w.width()           # an upright phone has no room beside the map: go below it
+            self.iface.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea if self.phone else Qt.DockWidgetArea.RightDockWidgetArea, self.dock)
+            if self.phone:
+                QTimer.singleShot(0, lambda: self.dock and w.resizeDocks([self.dock], [w.height() * 45 // 100], Qt.Orientation.Vertical))
         self.dock.setUserVisible(on) if on else self.dock.hide()
 
     def unload(self):
         if self.dock:
-            self.dock.widget().widget().close(); self.iface.removeDockWidget(self.dock); self.dock.deleteLater()
+            self.dock.widget().widget().close(); self.iface.removeDockWidget(self.dock); self.dock.deleteLater(); self.dock = None
         if self.action:
             self.iface.removePluginMenu(MENU, self.action); self.iface.removeToolBarIcon(self.action)
         if self.provider:
