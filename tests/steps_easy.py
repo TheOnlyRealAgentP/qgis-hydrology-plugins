@@ -107,4 +107,8 @@ def sheet(iface, processing, root, out, say, grab, hand, p):
 def run(iface, processing, root, out, say, grab):
     from plugins import hand_modeler
     hand = hand_modeler.classFactory(iface); hand.initGui(); hand.show(True); iface.mainWindow().resize(1600, 1000); p = hand.dock.widget().widget(); p.set_mode(False); part = os.environ.get('HYDRO_PART', 'own')
-    {'noaa': noaa, 'past': noaa, 'shot': shot, 'own': own, 'tools': tools, 'bathy': bathy, 'sheet': sheet}[part](iface, processing, root, out, say, grab, hand, p); hand.unload(); say('unloaded')
+    part = {'noaa': noaa, 'past': noaa, 'shot': shot, 'own': own, 'tools': tools, 'bathy': bathy, 'sheet': sheet}[part]
+    try:
+        part(iface, processing, root, out, say, grab, hand, p)
+    finally:
+        hand.unload(); say('unloaded')
