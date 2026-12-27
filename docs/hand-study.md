@@ -71,6 +71,34 @@ At Salt Lake City the rule from the other cities floods far more than FEMA shows
 
 ![Salt Lake City](images/T-8-hand-study.jpg)
 
+## A setting for every sub-watershed
+
+The idea: give each sub-watershed (USGS HUC12) values for its terrain and land cover, and custom HAND parameters. The parameter is one number: how many times rougher than NOAA assumes,
+which is the same as reading the rating curve for that many times the flow. Tested on 1,097 reaches in 87 sub-watersheds. Every score is for reaches the setting never saw.
+
+| Setting | Overlap with FEMA's 1% zone | Alabama | Texas | Utah |
+|---|---|---|---|---|
+| None, HAND today | 0.39 | 0.34 | 0.54 | 0.30 |
+| One for everything | 0.41 | 0.39 | 0.46 | 0.29 |
+| One for each kind of land (3 to 5 kinds) | 0.38 | 0.38 | 0.41 | 0.23 |
+| Learned from terrain and land cover alone | 0.45 | 0.45 | 0.51 | 0.25 |
+| Fitted to FEMA's zone on other reaches of the sub-watershed, for streams and rivers | 0.52 | 0.52 | 0.56 | 0.36 |
+| The same for whole cities | 0.52 | 0.52 | 0.56 | 0.36 |
+| Learned rule, moved by one amount a sub-watershed | 0.56 | 0.56 | 0.60 | 0.36 |
+| Learned rule, moved by one amount a city | 0.57 | 0.58 | 0.60 | 0.38 |
+| The best a setting for each reach could do | 0.72 | 0.74 | 0.70 | 0.49 |
+
+- It works where some streams nearby have a FEMA study: better in 14 of 15 cities. Made-up sub-watersheds, with reaches of a city thrown together at random, give 0.48, the real ones 0.51.
+- Terrain and land cover alone are not enough. The strongest link is with wetland (rank correlation 0.77 over 55 sub-watersheds, 0.62 inside Texas): where the ground is wet, HAND is too low.
+- Sub-watersheds are not better than whole cities. Which size of area is best is open.
+- On finished maps the gain is smaller: overlap 0.43 to 0.50, found 51% to 71%, false alarms 26% to 38%. It helps most where HAND is weakest (Montgomery 0.19 to 0.38) and hurts where HAND was already good (Tuscaloosa 0.75 to 0.61). Utah's finished maps do not gain (0.29 to 0.25).
+- Many settings are far above any real roughness, up to the end of the search at 256 times. They stand in for what HAND lacks, mostly backwater from larger rivers.
+
+![The test in one page](images/S-1-sub-watersheds.jpg)
+
+**Against insurance claims.** No method has seen a claim. Over census block groups, the rank correlation between land under water on the map and claims per home is 0.20 today, 0.18 corrected
+and 0.27 for FEMA's zone (middle city). The corrected maps reach 84% of the claims instead of 78%, but also 49% of the homes instead of 42%. The claims do not confirm a gain.
+
 ## What to research next
 
 ![Research plan](images/T-10-hand-study.jpg)
@@ -84,6 +112,12 @@ For each reach, [reaches.py](../research/reaches.py) counts how much land lies a
 A reach's own score flatters the result, because floods of neighboring reaches overlap. [mosaic.py](../research/mosaic.py) therefore scores the finished map, cell by cell. The tables above use that.
 
 Every correction is judged on something it has not seen: a city left out, another flood size, or measured floods.
+
+## Sheets for white paper
+
+The flood atlas and the study as US Letter pages that print well on any printer, drawn by the same script in QGIS or in TabGIS on a tablet. This one shows insurance claims, flood reports and satellites' water over the modeled flood:
+
+![A page of the packet](images/print-page.jpg)
 
 ## Run it again
 
@@ -102,6 +136,8 @@ Every correction is judged on something it has not seen: a city left out, anothe
 | Harvey | `research/harvey_marks.py`, then `harvey.py` | QGIS, Python |
 | Finished maps | `research/export.py`, then `mosaic.py` | Python, QGIS |
 | Big rivers spread | `research/spread.py`, `both.py` | Python |
+| Sub-watersheds: land, test, finished maps, claims | `maps/print_data.py`, `research/landscape.py`, `watersheds.py`, `watersheds_more.py`, `watershed_maps.py` (then again with `sum`) | QGIS, Python |
+| The packet for white paper | `maps/print_sheets.py city`, `maps/print_theory.py sub`, `theory` and `compare`, `research/packet.py` | QGIS or TabGIS, Python |
 | Sheets | `research/heights.py`, `maps/theory.py`, `research/figures.py` | Python, QGIS, Python |
 
 The Harvey marks come from [HydroShare](https://www.hydroshare.org/resource/615d426f70cc4346875c725b4b8fdc59/) and go to `hwm/harvey.csv`. Everything else is fetched by the scripts, without an account or a key.
