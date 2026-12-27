@@ -140,8 +140,18 @@ def work(key, close=False, dots=None):
     dots = dots or DOTS; (OUT / 'made').mkdir(parents=True, exist_ok=True); prj = start(f'{key} line work', PLACES[key].epsg); every = lines(key, close); prj.addMapLayers(every); view, _ = look(key, close); s = QgsMapSettings(); n = round(SIDE / 25.4 * dots); s.setLayers(every); s.setDestinationCrs(prj.crs()); s.setExtent(QgsRectangle(*view)); s.setOutputSize(QSize(n, n)); s.setOutputDpi(dots); s.setBackgroundColor(QColor(Qt.GlobalColor.transparent)); s.setTransformContext(prj.transformContext()); s.setFlag(Qgis.MapSettingsFlag.Antialiasing, True); s.setFlag(Qgis.MapSettingsFlag.UseAdvancedEffects, False)
     j = QgsMapRendererParallelJob(s); j.start(); j.waitForFinished(); im = j.renderedImage(); im.setDotsPerMeterX(round(dots / 0.0254)); im.setDotsPerMeterY(round(dots / 0.0254)); e = [x.message for x in j.errors()]
     if e: print('  drawing said:', e[:3])
+    im = clean(im)
     if not im.save(str(f)): raise RuntimeError(f'could not write {f}')
     return f
+
+
+def clean(im):
+    """The same picture in the few colors it is drawn with, and 16 steps of transparency. Looks the same in print and takes a third of the room."""
+    from qgis.PyQt.QtGui import QImage
+    x = im.dotsPerMeterX(); im = im.convertToFormat(QImage.Format.Format_RGBA8888); w, h = im.width(), im.height(); b = im.constBits(); b.setsize(im.sizeInBytes()); a = np.frombuffer(b, np.uint8).reshape(h, im.bytesPerLine())[:, :w * 4].reshape(h, w, 4).copy()
+    ink = np.array([[0, 0, 0], [255, 255, 255], [60, 60, 60], [90, 90, 90], [122, 122, 122], [150, 150, 150], [180, 180, 180], [215, 215, 215], [11, 60, 111], [6, 38, 77], [120, 145, 170]], np.int32)
+    seen, back = np.unique(a[..., 0].astype(np.uint32) << 16 | a[..., 1].astype(np.uint32) << 8 | a[..., 2], return_inverse=True); c = np.stack([seen >> 16, seen >> 8 & 255, seen & 255], 1).astype(np.int32); near = np.concatenate([((c[i:i + 100000, None] - ink) ** 2).sum(2).argmin(1) for i in range(0, len(c), 100000)]); a[..., :3] = ink[near].astype(np.uint8)[back.reshape(h, w)]; a[..., 3] = (a[..., 3].astype(np.uint16) + 8) // 17 * 17; a[a[..., 3] == 0] = 0
+    out = QImage(a.tobytes(), w, h, 4 * w, QImage.Format.Format_RGBA8888).copy(); out.setDotsPerMeterX(x); out.setDotsPerMeterY(x); return out
 
 
 def over(page, picture):
