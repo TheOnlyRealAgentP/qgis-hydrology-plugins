@@ -17,10 +17,10 @@ R = correlate.load(); city = np.array([x['place'] for x in R]); result = {}
 for f in sorted((W / 'study').glob('part-*.json')):
     place = f.stem[5:]
     t = [x for x in R if x['place'] != place]; rule = RandomForestRegressor(300, min_samples_leaf=5, random_state=1, n_jobs=4).fit([look(x) for x in t], np.log([x['best'] for x in t]), sample_weight=[x['one'].sum() ** 0.5 for x in t]); out = {}
-    for x in json.loads(f.read_text()):
-        if x['stage'][1] <= 0 or not x['slope']: continue
+    rows = [x for x in json.loads(f.read_text()) if x['stage'][1] > 0 and x['slope']]; says = np.exp(rule.predict([look(x) for x in rows])) if rows else []
+    for x, level in zip(rows, says):
         one, rest = np.array(x['one'], float), np.array(x['dry'], float) + np.array(x['two'], float); carry = lambda h: float(np.interp(h, x['st'], x['qs']) / x['q'][1])      # noqa: E731
-        d = dict(rule=carry(float(np.exp(rule.predict([look(x)])[0]))))
+        d = dict(rule=carry(float(level)))
         if one[:-1].sum() >= 200 and x['fine'] >= 0.5 * one[:-1].sum() and rest.sum() >= 200: d['own'] = carry(correlate.fit(one, rest))
         out.setdefault(f"{x['huc']} {x['branch']}", {})[x['reach']] = {k: min(max(v, 1e-3), 1e3) for k, v in d.items()}
     result[place] = out; print(place, sum(len(v) for v in out.values()), 'reaches,', sum('own' in r for v in out.values() for r in v.values()), 'with their own')

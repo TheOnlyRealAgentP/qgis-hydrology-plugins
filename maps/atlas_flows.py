@@ -95,13 +95,13 @@ def spread(pairs):
     r, v = np.array(pairs).T; return math.sqrt(max(np.median((r - np.median(r)) ** 2) / 0.455 - np.median(v), 0)), 10 ** np.median(r)
 
 
-def flows(place, hucs, lon, lat, say=print):
+def flows(place, hucs, lon, lat, say=print, km=0):
     """{feature_id: flows in m3/s for YEARS}, and what was scaled to which gauge."""
     river = {}
     for h in {h[:6] for h in hucs}: river |= rivers(h)
     ids = list(river); q = np.array([[np.nan if v is None else v for v in river[i][1]] for i in ids], float); known = dict(zip(noaa.KNOWN, q.T))
     full = np.array([known[t] if t in known else stats.extend(known, t) for t in YEARS]).T; row = {i: k for k, i in enumerate(ids)}
-    box = f'{lon - .3:.4f},{lat - .25:.4f},{lon + .3:.4f},{lat + .25:.4f}'
+    e, n = max(.3, (km * .6 + 10) / 111 / math.cos(math.radians(lat))), max(.25, (km * .6 + 10) / 111); box = f'{lon - e:.4f},{lat - n:.4f},{lon + e:.4f},{lat + n:.4f}'
     sites = rdb(get(f'sites-{place}.rdb', f'https://waterservices.usgs.gov/nwis/site/?format=rdb&bBox={box}&hasDataTypeCd=pk&siteType=ST'))
     with ThreadPoolExecutor(3) as ex: found = [g for g in ex.map(gauge, sites) if g and g['id'] in row]
     use = {}
@@ -125,5 +125,5 @@ if __name__ == '__main__':
     import types; sys.modules['osgeo'] = types.ModuleType('osgeo'); sys.modules['osgeo'].osr = None
     from maps.atlas_places import PLACES
     for k in sys.argv[1:] or PLACES:
-        p = PLACES[k]; f = D / f'flows-{k}.json'; new = json.dumps(flows(k, p.hucs, p.lon, p.lat))
+        p = PLACES[k]; f = D / f'flows-{k}.json'; new = json.dumps(flows(k, p.hucs, p.lon, p.lat, km=p.km))
         if not f.exists() or f.read_text() != new: f.write_text(new)                  # its date tells atlas_floods.py what to do again

@@ -1,6 +1,6 @@
 """Step 8 of the HAND study: let the water of a big river spread over the land beside it, whatever small stream that land drains to.
 
-    spread.py        (numba, rasterio; needs data/PLACE-dem.tif, USGS elevation at 10 m)
+    spread.py [area PLACES...]       (numba, rasterio; needs data/PLACE-dem.tif, USGS elevation at 10 m)
 HAND floods a cell only from the stream it drains to. Here every spot near a large river also gets the level of the nearest point on that river,
 if that is above the ground and connected. Two settings, how large and how near, are chosen in the other cities only.
 """
@@ -57,6 +57,8 @@ def spread(depth, ground, line, least, reach):
 def load(key, run):
     """Depth in meters on the 10 m grid of the ground. run: 100, 500, or the name of a corrected flood."""
     with rasterio.open(D / f'{key}-dem.tif') as d: ground, at = d.read(1).astype(np.float64), d.profile
+    if (f := D / f'{key}-all-{run}.tif').exists():                                      # a large area, already put together by metro.py: single precision, or it does not fit
+        with rasterio.open(f) as d: a = d.read(1, out_shape=ground.shape); return np.where(np.isfinite(a) & (a > 0), a, 0).astype(np.float32), ground.astype(np.float32), at
     names = [D / f'{key}-{run}.tif'] if not str(run).isdigit() else sorted(D.glob(f'{key}-[01]*-{run}.tif')); best = None
     for f in names:
         with rasterio.open(f) as d: a = d.read(1, masked=True).filled(0); a = np.where(np.isfinite(a) & (a > 0), a, 0)
@@ -66,7 +68,7 @@ def load(key, run):
 
 
 def zone(key, shape):
-    with rasterio.open(D / f'{key}-fema.tif') as d: return d.read(1)[:2 * shape[0]:2, :2 * shape[1]:2]
+    with rasterio.open(D / f'{key}-fema.tif') as d: f = d.shape[0] // shape[0]; return d.read(1)[:f * shape[0]:f, :f * shape[1]:f]
 
 
 def surface(depth, ground):
@@ -85,7 +87,17 @@ def one(key):
     print(f'{key:11}', *(f'{k} {csi(np.array(v)):.2f}|' for k, v in r.items()), flush=True); return r
 
 
-if __name__ == '__main__':
+def area(key):
+    """A large area with the setting that was best in the fifteen cities → data/PLACE-spread100.tif (feet)"""
+    res = json.loads((W / 'study' / 'spread-cities.json').read_text()); q, d = map(int, max((k for k in res['provo'] if k != 'raw'), key=lambda k: csi(sum(np.array(v[k]) for v in res.values()))).split()); depth, ground, at = load(key, 100); z = zone(key, ground.shape); wet, flat = spread(depth, ground, rivers(key, at, ground.shape), q, d)
+    a, b = score(depth > 0, z, 100), score(wet, z, 100); print(f'{key}: rivers over {q} m3/s, up to {d} m: overlap {csi(a):.3f} -> {csi(b):.3f}', flush=True); at.update(dtype='float32', nodata=0, compress='deflate', tiled=True, blockxsize=256, blockysize=256)
+    with rasterio.open(D / f'{key}-spread100.tif', 'w', **at) as f: f.write(np.where(wet, np.maximum(depth, np.nan_to_num(flat - ground)) / FT, 0).clip(0).astype(np.float32), 1)
+    (W / 'study' / f'spread-{key}.json').write_text(json.dumps(dict(flow=q, reach=d, raw=a.tolist(), new=b.tolist())))
+
+
+if __name__ == '__main__' and sys.argv[1:2] == ['area']:
+    for k in sys.argv[2:]: area(k)
+elif __name__ == '__main__':
     from concurrent.futures import ProcessPoolExecutor
     along(np.zeros((3, 3)), np.zeros((3, 3), bool), 1)                                 # compile once
     with ProcessPoolExecutor(4) as pool: res = dict(zip(CITIES, pool.map(one, CITIES)))

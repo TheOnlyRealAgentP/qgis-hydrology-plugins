@@ -1,9 +1,11 @@
-"""The places of the flood atlas."""
+"""The places of the flood atlas. A file places.json in the folder ATLAS adds places or replaces them (see research/metro.py)."""
+import json
+import os
 from collections import namedtuple
 
 from osgeo import osr
 
-Place = namedtuple('Place', 'city state what lon lat km hucs epsg style lake', defaults=['']); YEARS = (1, 2, 5, 10, 25, 50, 100, 200, 500)
+Place = namedtuple('Place', 'city state what lon lat km hucs epsg style lake cell of code note', defaults=['', 5, '', '', '']); YEARS = (1, 2, 5, 10, 25, 50, 100, 200, 500)
 PLACES = {
     'provo': Place('Provo', 'Utah', 'Provo River and Utah Lake tributaries', -111.665, 40.245, 13, ('16020203', '16020201'), 26912, 'Topographic', 'Utah Lake'),
     'saltlake': Place('Salt Lake City', 'Utah', 'Jordan River and its canyon creeks', -111.915, 40.7, 15, ('16020204',), 26912, 'Night operations'),
@@ -21,11 +23,18 @@ PLACES = {
     'elba': Place('Elba', 'Alabama', 'Pea River and Whitewater Creek', -86.075, 31.415, 12, ('03140202',), 26916, 'Plan sheet'),
     'huntsville': Place('Huntsville', 'Alabama', 'Huntsville Spring Branch and Indian Creek', -86.625, 34.65, 18, ('06030002',), 26916, 'Flood study'),
 }
+# cell: meters of the grid its maps are counted on. of: the larger place it is cut from. code: its sheet number. note: what its maps leave out.
+if os.path.exists(more := os.path.join(os.environ.get('ATLAS', ''), 'places.json')): PLACES |= {k: Place(**{**v, 'hucs': tuple(v['hucs'])}) for k, v in json.load(open(more)).items()}
 # NOAA's HAND data has no reservoirs, not even those that look like a river. Their own floods are missing, and the sheets say so.
 POOL = {'montgomery': 'the Alabama River', 'huntsville': 'the Tennessee River (Wheeler Lake)', 'austin': 'the Colorado River above Longhorn Dam', 'logan': 'the Bear River in Cutler Reservoir'}
 
 
-def missing(key): return [f'Not on this map: floods of {POOL[key]}. It is a reservoir here, and NOAA leaves reservoirs out of HAND. Land beside it can flood much more than shown.'] if key in POOL else []
+def missing(key): return PLACES[key].note.split('|') if PLACES[key].note else [f'Not on this map: floods of {POOL[key]}. It is a reservoir here, and NOAA leaves reservoirs out of HAND. Land beside it can flood much more than shown.'] if key in POOL else []
+
+
+def root(key):
+    """The larger place a sheet is cut from, or the place itself: the study and the line work are kept there."""
+    return PLACES[key].of or key
 
 
 def middle(p):

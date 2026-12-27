@@ -99,6 +99,29 @@ which is the same as reading the rating curve for that many times the flow. Test
 **Against insurance claims.** No method has seen a claim. Over census block groups, the rank correlation between land under water on the map and claims per home is 0.20 today, 0.18 corrected
 and 0.27 for FEMA's zone (middle city). The corrected maps reach 84% of the claims instead of 78%, but also 49% of the homes instead of 42%. The claims do not confirm a gain.
 
+## Two whole metropolitan areas
+
+The same study on all of Houston (15 districts, 79 street sheets) and all of Utah Valley (8 districts, 37 street sheets), with 2,953 reaches and 177 sub-watersheds. Overlap of the finished maps with FEMA's zone, on the whole area:
+
+| Map | Houston 1% | Utah Valley 1% | Houston 0.2% | Utah Valley 0.2% |
+|---|---|---|---|---|
+| HAND today | 0.44 | 0.09 | 0.45 | 0.11 |
+| Large rivers fill side valleys | 0.40 | 0.08 | | |
+| A rule from other cities | 0.40 | 0.09 | | |
+| A setting for every sub-watershed | 0.43 | 0.19 | 0.47 | 0.18 |
+| HAND 2.0 with NOAA's flow | 0.37 | 0.18 | | |
+| HAND 2.0 with FEMA's level (no forecast) | 0.55 | 0.29 | | |
+| HAND 2.0, taught by the 1% sections | | | 0.48 | 0.35 |
+| FEMA's 1% zone used as it is | | | 0.70 | 0.30 |
+
+- **Houston**: no fix that uses only NOAA's flow beats HAND as it is. With the right water level the overlap rises to 0.55 and false alarms fall from 37% to 18%. The level is the weak part, not the mapping.
+- **Utah Valley**: two fixes help, and HAND is poor to begin with. Three flat places hold 70% of what it misses: the Jordan River in Lehi, the land between Salem and Spanish Fork, and the lake shore at the Provo airport.
+- The sub-watershed idea gained less on 15 cities with these two areas in full (0.39 to 0.41) than in the first test (0.39 to 0.51).
+
+**HAND 2.0** ([hand2.py](../research/hand2.py)) changes three things. River cells take the lowest ground within 45 m, so the river lies in its real channel. The water is an elevation above the sea, carried from one FEMA cross section to the next. Within 300 m of a river a spot also floods if it is lower than the closest water. A hollow stays dry until the water stands above the lowest rim on the way in; without that rule a closed basin west of Utah Lake flooded by mistake.
+
+Broken NOAA rating curves (stages over 20 m at flows under 20 m³/s) are left out: 109 streams in the six watersheds with any.
+
 ## What to research next
 
 ![Research plan](images/T-10-hand-study.jpg)
@@ -138,6 +161,7 @@ The flood atlas and the study as US Letter pages that print well on any printer,
 | Big rivers spread | `research/spread.py`, `both.py` | Python |
 | Sub-watersheds: land, test, finished maps, claims | `maps/print_data.py`, `research/landscape.py`, `watersheds.py`, `watersheds_more.py`, `watershed_maps.py` (then again with `sum`) | QGIS, Python |
 | The packet for white paper | `maps/print_sheets.py city`, `maps/print_theory.py sub`, `theory` and `compare`, `research/packet.py` | QGIS or TabGIS, Python |
+| A whole metropolitan area | `research/metro.py` (its docstring gives the order), `research/hand2.py`, `maps/print_metro.py`, `research/packet_metro.py` (needs a `metro_text.py` with your own words) | Python, QGIS or TabGIS |
 | Sheets | `research/heights.py`, `maps/theory.py`, `research/figures.py` | Python, QGIS, Python |
 
 The Harvey marks come from [HydroShare](https://www.hydroshare.org/resource/615d426f70cc4346875c725b4b8fdc59/) and go to `hwm/harvey.csv`. Everything else is fetched by the scripts, without an account or a key.

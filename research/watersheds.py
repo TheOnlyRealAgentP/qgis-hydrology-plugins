@@ -104,13 +104,16 @@ def main():
     F = json.loads((W / 'study' / 'factors.json').read_text()); at = {(x['place'], x['huc'], x['branch'], x['reach']): i for i, x in enumerate(R)}; model = {}
     for place in F:
         t = city != place; model = RandomForestRegressor(300, min_samples_leaf=5, max_features=0.5, random_state=1, n_jobs=4).fit(np.c_[X, L][t], y[t], sample_weight=weight[t]); prior = {b: norm((small == b) & t) for b in (True, False)}; n = [0, 0]
-        for x in json.loads((W / 'study' / f'part-{place}.json').read_text()):
+        rows = json.loads((W / 'study' / f'part-{place}.json').read_text()); known = [j for j, x in enumerate(rows) if where.get((place, x['feature'])) and x['stage'][1] > 0 and x['slope']]; ask = []
+        for j in known: l = [land[place][where[place, rows[j]['feature']]][q] for q in LAND]; l[1] = np.log(max(l[1], 1)); ask.append([*look(rows[j]), *l])
+        says = dict(zip(known, model.predict(ask))) if ask else {}
+        for j, x in enumerate(rows):
             s = where.get((place, x['feature'])); f = F[place].get(f"{x['huc']} {x['branch']}", {}).get(str(x['reach']))
             if f is None: continue
             i = at.get((place, x['huc'], x['branch'], x['reach'])); b = (x['order'] or 1) <= 3; k = (sub == s) & (small == b) & (city == place)
             k &= features != x['feature']                                              # never its own zone
             f['ws2'] = float(M[best(T, k, prior[b], w)]); n[0] += int(k.any())
-            if s and x['stage'][1] > 0 and x['slope']: l = [land[place][s][q] for q in LAND]; l[1] = np.log(max(l[1], 1)); f['land'] = float(2 ** np.clip(model.predict([[*look(x), *l]])[0], -6, 8)); n[1] += 1
+            if j in says: f['land'] = float(2 ** np.clip(says[j], -6, 8)); n[1] += 1
         print(place, 'reaches with a neighbor in their sub-watershed:', n[0], 'with land:', n[1], flush=True)
     (W / 'study' / 'factors.json').write_text(json.dumps(F))
 

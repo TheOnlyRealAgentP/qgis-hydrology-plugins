@@ -8,3 +8,5 @@ __pycache__/
 hydro/bin/
 # Freedoom itself is not kept here: pack.py takes it from the official download
 extras/doom/plugin/*.wad
+# the words of a packet belong to the packet
+research/metro_text.py

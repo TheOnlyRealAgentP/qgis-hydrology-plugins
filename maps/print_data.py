@@ -40,10 +40,18 @@ def get(url, tries=6):
 
 
 def layer(p, name):
-    """All features on the map, page by page."""
-    root, n, fields = LAYERS[name]; out, at = [], 0; b = box(p)
+    """All features on the map. A large area is asked for in squares of about 6 miles, and its small streets only where a sheet shows them."""
+    b = box(p); n = round(p.km / 8) if p.km > 30 else 1; s = (b[2] - b[0]) / n; squares = [(b[0] + i * s, b[1] + j * s, b[0] + (i + 1) * s, b[1] + (j + 1) * s) for i in range(n) for j in range(n)]
+    if n > 1 and name in ('local', 'connect'): sheets = [box(q) for q in PLACES.values() if q.of and PLACES[q.of] == p]; squares = [q for q in squares if any(q[0] < t[2] and q[2] > t[0] and q[1] < t[3] and q[3] > t[1] for t in sheets)]
+    if n == 1: return square(p, name, squares[0])
+    with ThreadPoolExecutor(3) as pool: return list({next(v for k, v in f['properties'].items() if k.lower() == 'objectid'): f for got in pool.map(lambda q: square(p, name, q), squares) for f in got}.values())
+
+
+def square(p, name, b):
+    """All features in one square, page by page."""
+    root, n, fields = LAYERS[name]; out, at = [], 0
     while True:
-        q = dict(geometry=','.join(f'{v:.0f}' for v in b), geometryType='esriGeometryEnvelope', inSR=p.epsg, outSR=4326, spatialRel='esriSpatialRelIntersects', outFields=fields, f='geojson', resultOffset=at, resultRecordCount=1000, geometryPrecision=6, where='1=1')
+        q = dict(geometry=','.join(f'{v:.0f}' for v in b), geometryType='esriGeometryEnvelope', inSR=p.epsg, outSR=4326, spatialRel='esriSpatialRelIntersects', outFields=fields if fields == 'OBJECTID' else fields + ',OBJECTID', f='geojson', resultOffset=at, resultRecordCount=1000, geometryPrecision=6, where='1=1')
         d = json.loads(get(f'{root}/{n}/query?{urllib.parse.urlencode(q)}'))
         if 'features' not in d: raise RuntimeError(f'{name}: {str(d)[:200]}')
         out += d['features']; at += len(d['features'])
@@ -54,7 +62,7 @@ def maps(key):
     p = PLACES[key]; out = P / f'{key}.gpkg'
     if out.exists(): return
     t = time.time()
-    with ThreadPoolExecutor(4) as pool: got = dict(zip(LAYERS, pool.map(lambda n: layer(p, n), LAYERS)))
+    with ThreadPoolExecutor(4 if p.km <= 30 else 2) as pool: got = dict(zip(LAYERS, pool.map(lambda n: layer(p, n), LAYERS)))
     part = P / f'{key}.part.gpkg'; part.unlink(missing_ok=True); first = True
     for name, features in got.items():
         if not features: continue

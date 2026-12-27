@@ -61,7 +61,7 @@ class Page:
         """now: the bar that is this page's; -1 for none."""
         top = max(values) or 1; step = w / len(values)
         for i, (v, t) in enumerate(zip(values, names)):
-            b = max(h * v / top, 0.3); self.box(x + i * step + 0.6, y + 3 + h - b, step - 1.2, b, '#1a5a9c' if i == now or now < 0 else '#ffffff', 0.2); self.text(f'{v:.1f}' if v < 99.5 and not whole else f'{v:,.0f}', x + i * step - 1, y + h - b - 0.1, step + 2, 3, 5.6, i == now, align='center'); self.text(t, x + i * step - 1, y + 3.6 + h, step + 2, 3, 5.6, i == now, align='center')
+            b = max(h * v / top, 0.3); self.box(x + i * step + 0.6, y + 3 + h - b, step - 1.2, b, '#1a5a9c' if i == now or now < 0 else '#ffffff', 0.2); self.text(f'{v:.2f}' if top < 0.95 and not whole else f'{v:.1f}' if v < 99.5 and not whole else f'{v:,.0f}', x + i * step - 1, y + h - b - 0.1, step + 2, 3, 5.6, i == now, align='center'); self.text(t, x + i * step - 1, y + 3.6 + h, step + 2, 3, 5.6, i == now, align='center')
         self.text(under, x, y + h + 6.6, w, 3, 5.6, color=SOFT, align='center'); return y + h + 10.4
 
     # --- maps ------------------------------------------------------------------------------------------------

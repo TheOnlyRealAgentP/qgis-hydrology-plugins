@@ -19,6 +19,7 @@ def main():
         for f in l: down[int(f['ID'])] = int(f['to'] or 0), int(f['order_'] or 0), float(f['Length'] or 0), float(f['Slope'] or 0)
         f = l = d = None
     (W / 'study').mkdir(exist_ok=True); (W / 'study' / 'topology.json').write_text(json.dumps(down)); print(len(down), 'streams')
+    if sys.argv[1:] == ['topology']: return
     for key, p in PLACES.items():
         out = D / f'{key}-dem.tif'
         if not out.exists(): gdal.Warp(f'{out}.part', DEM, format='GTiff', dstSRS=f'EPSG:{p.epsg}', outputBounds=box(p), xRes=10, yRes=10, resampleAlg='bilinear', creationOptions=['COMPRESS=DEFLATE', 'TILED=YES']).Close(); os.rename(f'{out}.part', out); print(key, 'elevation')

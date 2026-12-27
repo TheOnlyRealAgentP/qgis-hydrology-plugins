@@ -17,10 +17,10 @@ import numpy as np                                                              
 from osgeo import gdal                                                                # noqa: E402
 
 from maps import atlas                                                                # noqa: E402
-from maps.atlas_places import PLACES, YEARS, box, frame, middle, missing              # noqa: E402
+from maps.atlas_places import PLACES, YEARS, box, frame, middle, missing, root              # noqa: E402
 from maps.paper import LEFT, SIDE, SOFT, Page                                         # noqa: E402
 
-gdal.UseExceptions(); DAY = '27 December 2026'; DOTS = 400; SCALES = (6000, 12000, 18000, 24000, 36000, 48000, 60000, 72000, 84000, 96000, 108000, 120000, 144000)
+gdal.UseExceptions(); DAY = '27 December 2026'; DOTS = 400; SCALES = (6000, 12000, 18000, 24000, 36000, 48000, 60000, 72000, 84000, 96000, 108000, 120000, 144000, 192000, 240000, 288000, 336000, 384000, 432000, 480000)
 BLUE = ['#d6eaf8', '#a3cfee', '#66a9dc', '#2f7cc0', '#12508f', '#06264d']
 OFTEN = [('#06264d', '1 to 2-year floods'), ('#1d62a6', '5 to 10-year floods'), ('#4f97d1', '25 to 50-year floods'), ('#9ccaec', '100-year flood'), ('#dbecf9', '200 to 500-year floods')]
 FOOT = 'Screening map from terrain (HAND) and estimated flows. Not for design, insurance or permits. Not a FEMA map. Harrison Stewart, ' + DAY + '. Terrain and curves: NOAA HAND 4.9 (CIROH). Flows: USGS gauges, NOAA National Water Model. Roads, streams, names: USGS The National Map. Built with TabGIS.'
@@ -50,13 +50,13 @@ def busiest(key):
 
 # --- the line work -------------------------------------------------------------------------------------------------------------------
 def shade(key):
-    f = OUT / 'made' / f'{key}-shade.tif'
+    f = OUT / 'made' / f'{root(key)}-shade.tif'
     if not f.exists():
-        d = gdal.DEMProcessing('', str(D / f'{key}-dem.tif'), 'hillshade', format='MEM', zFactor=1.6, azimuth=315, altitude=45, computeEdges=True); a = d.ReadAsArray(); q = np.clip((178 - a.astype(float)) / 178, 0, 1); atlas.write(f, np.where(a > 0, np.digitize(q, [.06, .14, .24, .36, .5]), 0).astype(np.uint8), (d.GetGeoTransform(), d.GetProjection()))
+        d = gdal.DEMProcessing('', str(D / f'{root(key)}-dem.tif'), 'hillshade', format='MEM', zFactor=1.6, azimuth=315, altitude=45, computeEdges=True); a = d.ReadAsArray(); q = np.clip((178 - a.astype(float)) / 178, 0, 1); atlas.write(f, np.where(a > 0, np.digitize(q, [.06, .14, .24, .36, .5]), 0).astype(np.uint8), (d.GetGeoTransform(), d.GetProjection()))
     return f
 
 
-def part(key, name): return P / 'parts' / f'{key}-{name}.fgb'
+def part(key, name): return P / 'parts' / f'{root(key)}-{name}.fgb'                     # sheets of a large area draw from its files: FlatGeobuf finds what is near
 
 
 def split(key):
@@ -68,13 +68,13 @@ def split(key):
         if not part(key, n).exists(): gdal.VectorTranslate(str(part(key, n)), str(P / f'{key}.gpkg'), format='FlatGeobuf', layers=[n]).Close()
 
 
-def town_points(key, close):
+def town_points(key, view, edge):
     """One name a town, in the middle of what the page shows of it."""
     from qgis.core import QgsFeature, QgsGeometry, QgsRectangle, QgsVectorLayer
     if not part(key, 'towns').exists(): return None
     import re
     from maps.common import vector
-    view, _ = look(key, close); w = (view[2] - view[0]) * (0.05 if close else 0.07); clip = QgsGeometry.fromRect(QgsRectangle(view[0] + 1.6 * w, view[1] + w, view[2] - 1.6 * w, view[3] - w)); by = {}
+    w = (view[2] - view[0]) * edge; clip = QgsGeometry.fromRect(QgsRectangle(view[0] + 1.6 * w, view[1] + w, view[2] - 1.6 * w, view[3] - w)); by = {}
     for f in vector(part(key, 'towns'), 'towns', 'towns').getFeatures(): by.setdefault(re.sub(r'^(City|Town|Village|Municipality|Metro Township|Census Designated Place) of | (city|town|CDP)$', '', f['gaz_name']), []).append(f.geometry())
     v = QgsVectorLayer(f'Point?crs=EPSG:{PLACES[key].epsg}&field=name:string&field=size:double', 'towns', 'memory'); out = []
     for name, shapes_ in by.items():
@@ -84,19 +84,29 @@ def town_points(key, close):
     v.dataProvider().addFeatures(out); v.updateExtents(); return v
 
 
+def beside_names(shape, key, view, side, size):
+    """The middle of a shape, or of what the town names leave free of it: the place for its number. side: mm of the map; size: mm of the number."""
+    from qgis.core import QgsGeometry, QgsRectangle
+    mm = (view[2] - view[0]) / side; v = town_points(key, view, 0.05); free = QgsGeometry(shape)
+    for f in v.getFeatures() if v else ():
+        q = f.geometry().asPoint(); w, h = (1.0 * len(f['name']) + 1 + size / 2) * mm, (3.4 + size / 2) * mm; free = free.difference(QgsGeometry.fromRect(QgsRectangle(q[0] - w, q[1] - h, q[0] + w, q[1] + h)))
+    if free.isEmpty() or free.equals(shape): free = shape
+    q, room = free.poleOfInaccessibility(mm / 4); return q if room > 1.2 * mm else shape.poleOfInaccessibility(mm / 4)[0]
+
+
 def lines(key, close):
     """The layers of the line work, first on top."""
     from qgis.core import Qgis, QgsFillSymbol, QgsPalettedRasterRenderer, QgsPalLayerSettings, QgsRasterLayer, QgsSingleSymbolRenderer, QgsVectorLayerSimpleLabeling
     from qgis.PyQt.QtGui import QColor
     from maps.common import label, line, rules, text, vector
-    k = 1.5 if close else 1.0; out = {}; gray, mid = '#3c3c3c', '#7a7a7a'
+    view, s = look(key, close); close, far = s <= 40000, s >= 200000; k = 1.5 if close else 0.72 if far else 1.0; out = {}; gray, mid = '#3c3c3c', '#7a7a7a'      # three ways to draw: streets with names, a city, a whole region
     get = lambda n: vector(part(key, n), n, n) if part(key, n).exists() else None         # noqa: E731
-    v = town_points(key, close)
+    v = town_points(key, view, 0.05 if close else 0.07)
     if v:
-        label(v, 'upper("name")', text(9.5, True, '#000000', width=1.0, spacing=0.4), priority=10); s = v.labeling().settings(); s.placement = Qgis.LabelPlacement.OverPoint; v.setLabeling(QgsVectorLayerSimpleLabeling(s)); out['towns'] = v
+        label(v, 'upper("name")', text(7.6 if far else 9.5, True, '#000000', width=1.0, spacing=0.4), priority=10); s = v.labeling().settings(); s.placement = Qgis.LabelPlacement.AroundPoint if far else Qgis.LabelPlacement.OverPoint; v.setLabeling(QgsVectorLayerSimpleLabeling(s)); out['towns'] = v
         from qgis.core import QgsNullSymbolRenderer
         v.setRenderer(QgsNullSymbolRenderer())
-    v = get('places')
+    v = None if far else get('places')
     if v:
         from qgis.core import QgsNullSymbolRenderer
         label(v, '"gaz_name"', text(6.4 if close else 5.6, False, '#222222', width=0.7, italic=True), priority=2, every=0); v.setRenderer(QgsNullSymbolRenderer()); out['places'] = v; s = v.labeling().settings(); s.placement = Qgis.LabelPlacement.OverPoint; t = s.thinningSettings(); t.setMinimumFeatureSize(0); t.setMaximumNumberLabels(400 if close else 26); t.setLimitNumberLabelsEnabled(True); s.setThinningSettings(t); v.setLabeling(QgsVectorLayerSimpleLabeling(s))
@@ -104,9 +114,9 @@ def lines(key, close):
     for n, w, case, size in (('highways', 0.62, 0.17, 6.4), ('main', 0.34, 0.12, 5.8)):
         v = get(n)
         if v: rules(v, [(n, '', line('#ffffff', w * k, casing=(gray, case)))]); label(v, ref, text(size, True, '#111111', width=0.8), along=True, every=55 if n == 'highways' else 70, priority=7 if n == 'highways' else 6); out[n] = v
-    v = get('connect')
+    v = None if far else get('connect')
     if v: rules(v, [('connect', '', line(gray if close else '#5a5a5a', 0.3 * k if close else 0.16))]); label(v, '"name"', text(6 if close else 4.9, False, '#222222', width=0.6), along=True, distance=0.3, every=70, priority=4); out['connect'] = v
-    v = get('local')
+    v = None if far else get('local')
     if v:
         rules(v, [('local', '', line('#8c8c8c' if close else '#b4b4b4', 0.18 if close else 0.07))]); out['local'] = v
         if close: label(v, '"name"', text(4.6, False, '#333333', width=0.5), along=True, distance=0.2, every=60, priority=2)
@@ -114,13 +124,14 @@ def lines(key, close):
     if v: rules(v, [('rail', '', line('#4a4a4a', 0.12)), ('ties', '', line('#4a4a4a', 0.55 * k, dash='0.12;1.6', cap='flat'))]); out['rail'] = v
     v = get('streams')
     if v:
-        rules(v, [('stream', '"ftype" IN (460, 558) AND ("gnis_name" IS NOT NULL OR "visibilityfilter" >= 250000)', line('#0b3c6f', 0.24 * k)), ('small', '"ftype" = 460 AND "gnis_name" IS NULL AND "visibilityfilter" < 250000', line('#0b3c6f', 0.1 * k)), ('canal', '"ftype" = 336', line('#0b3c6f', 0.13 * k, dash='1.6;0.7', cap='flat'))])
+        rules(v, [('stream', '"ftype" IN (460, 558) AND ("gnis_name" IS NOT NULL' + (')' if far else ' OR "visibilityfilter" >= 250000)'), line('#0b3c6f', 0.24 * k))] + ([] if far else [('small', '"ftype" = 460 AND "gnis_name" IS NULL AND "visibilityfilter" < 250000', line('#0b3c6f', 0.1 * k)), ('canal', '"ftype" = 336', line('#0b3c6f', 0.13 * k, dash='1.6;0.7', cap='flat'))]))
         label(v, '"gnis_name"', text(6.8 if close else 6.0, False, '#06264d', width=0.8, italic=True), along='curved', distance=0.4, every=85, priority=8); out['streams'] = v
     for n in ('rivers', 'water'):
         v = get(n)
         if v:
             v.setSubsetString('"ftype" IN (390, 436)' if n == 'water' else '"ftype" = 460'); v.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple({'style': 'no', 'outline_color': '#0b3c6f', 'outline_width': '0.12'}))); out[n] = v
-            if n == 'water': label(v, 'CASE WHEN $area > 60000 THEN "gnis_name" END', text(6, False, '#06264d', width=0.8, italic=True), priority=6)
+            if far: rules(v, [(n, '$area > 600000', QgsFillSymbol.createSimple({'style': 'no', 'outline_color': '#0b3c6f', 'outline_width': '0.12'}))])      # ponds would cover a region with dots
+            if n == 'water': label(v, 'CASE WHEN $area > ' + ('2000000' if far else '60000') + ' THEN "gnis_name" END', text(6, False, '#06264d', width=0.8, italic=True), priority=6)
     r = QgsRasterLayer(str(shade(key)), 'Hills'); r.setRenderer(QgsPalettedRasterRenderer(r.dataProvider(), 1, [QgsPalettedRasterRenderer.Class(i, QColor(0, 0, 0, a), str(i)) for i, a in enumerate((10, 20, 31, 44, 58), 1)])); out['hills'] = r
     for n, far in (('highways', 34), ('main', 42), ('connect', 40), ('local', 45), ('streams', 45), ('places', 500), ('water', 40)):      # the same name not twice close together
         if n in out and out[n].labeling():
@@ -178,7 +189,7 @@ def fit(page, notes, x, y, w, low=None, sizes=(7.2, 6.8, 6.4, 6.0, 5.6)):
     return y
 
 
-def tag(key): return f'{atlas.STATE[PLACES[key].state]}-{[k for k in PLACES if PLACES[k].state == PLACES[key].state].index(key) + 1}'
+def tag(key): return PLACES[key].code or f'{atlas.STATE[PLACES[key].state]}-{[k for k in PLACES if PLACES[k].state == PLACES[key].state].index(key) + 1}'
 
 
 def signs(page, x, y, w):
@@ -195,7 +206,7 @@ def signs(page, x, y, w):
 def flood(key, year, close=False):
     from maps.common import start
     p = PLACES[key]; prj = start(f'{p.city} {year}', p.epsg); view, scale = look(key, close); a, at = atlas.depth(key, year) if year else (None, None); i = (0, *YEARS).index(year); name = f'{key}-{10 if close else i:02d}'
-    if year: code = np.where(a > 0, np.digitize(a, atlas.LIMITS) + 1, 0); lay = raster(OUT / 'made' / f'{name}.tif', code, at, BLUE)
+    if year: code = np.where(a > 0, atlas.steps(a, atlas.LIMITS) + np.uint8(1), np.uint8(0)); lay = raster(OUT / 'made' / f'{name}.tif', code, at, BLUE)
     else:
         code = None
         for j, y in reversed(list(enumerate(YEARS))): d, at = atlas.depth(key, y); code = np.zeros(d.shape, np.uint8) if code is None else code; code[d > 0] = (1, 1, 2, 2, 3, 3, 4, 5, 5)[j]
@@ -236,13 +247,13 @@ def past(key):
     m = QgsVectorLayer(f'Point?crs=EPSG:{p.epsg}&field=n:integer', 'Reports', 'memory'); feats = []
     for x, y, n in spots.values(): f = QgsFeature(m.fields()); f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(x, y))); f.setAttributes([n]); feats.append(f)
     m.dataProvider().addFeatures(feats); m.setRenderer(QgsSingleSymbolRenderer(QgsMarkerSymbol.createSimple({'name': 'triangle', 'size': '3.2', 'color': '#ffffff', 'outline_color': '#000000', 'outline_width': '0.45'}))); lays.insert(0, m); prj.addMapLayers(lays)
-    name = f'{key}-11'; g = Page(prj, name, 'Where it has flooded before', f'{p.city}, {p.state}: insurance claims since 1978, flood reports since 1996, water seen from space since 1984', f'{tag(key)}.11', view, lays, scale, foot=FOOT.replace('Flows:', 'Claims: OpenFEMA NFIP. Reports: NOAA Storm Events. Satellites: EC JRC/Google. Flows:').replace(' Harrison Stewart, ' + DAY + '.', ' H. Stewart.')); over(g, work(key))
+    name = f'{key}-11'; g = Page(prj, name, 'Where it has flooded before', f'{p.what}: claims, flood reports, and water seen from space' if p.of else f'{p.city}, {p.state}: insurance claims since 1978, flood reports since 1996, water seen from space since 1984', f'{tag(key)}.11', view, lays, scale, foot=FOOT.replace('Flows:', 'Claims: OpenFEMA NFIP. Reports: NOAA Storm Events. Satellites: EC JRC/Google. Flows:').replace(' Harrison Stewart, ' + DAY + '.', ' H. Stewart.')); over(g, work(key))
     y0 = g.y; x2, x3 = LEFT + 50, LEFT + 119; w3 = g.wide - 119; y = g.head('Insurance claims by block group', LEFT, y0, 50); y = g.swatches([('#ffffff', 'None'), *zip(fills, names)], LEFT, y, 48, 3.7, 6.4)
     y = g.swatches([(hatch(), 'Modeled 100-year flood'), ('#06264d', 'Water seen from space')], LEFT, y + 0.6, 48, 3.7, 6.4); from qgis.core import QgsLayoutItemShape
     s = QgsLayoutItemShape(g.layout); s.setShapeType(QgsLayoutItemShape.Shape.Triangle); s.setSymbol(QgsFillSymbol.createSimple({'color': '#ffffff', 'outline_color': '#000000', 'outline_width': '0.35'})); g.put(s, LEFT + 2.2, y + 0.2, 2.8, 2.6); g.text('Flood report', LEFT + 8.6, y, 40, 3.7, 6.4, middle=True)
     y = g.facts([(f'{len(rows):,}', 'claims on this map'), (money(paid), 'paid, in dollars of the time'), (str(len(events)), 'flood reports')], x2, y0 - 0.6, 64); top = sorted(years.items(), key=lambda q: -q[1])[:8]; top.sort(); y = g.head('The years with most claims', x2, y + 0.8, 64)
     if top: g.bars([n for _, n in top], [q for q, _ in top], -1, x2, y, 64, 14.5, 'Claims in the year of the flood', whole=True)
-    inside = json.loads((P / 'history.json').read_text())[key] if (P / 'history.json').exists() else None; y = g.head('How to read it', x3, y0, w3); notes = []
+    inside = json.loads((P / 'history.json').read_text()).get(root(key)) if (P / 'history.json').exists() else None; y = g.head('How to read it', x3, y0, w3); notes = []
     if inside and inside.get('text'): notes.append(inside['text'])
     notes += ['A claim is placed by block group, not by address, to protect privacy: the whole block group is colored. Only insured buildings are counted, so few claims do not mean few floods.', 'Many claims come from rain that could not drain, away from any river. HAND does not model that.', 'Satellites pass every 8 to 16 days and cannot see through clouds or trees. They show mostly lakes and lasting water.']
     fit(g, notes, x3, y, w3)
@@ -263,18 +274,19 @@ def srs(epsg):
     s = osr.SpatialReference(); s.ImportFromEPSG(epsg); s.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER); return s
 
 
-def run(what, keys=(), only=()):
+def run(what, keys=(), only=(), close=True):
     """Does the work and returns the seconds for every page."""
     (OUT / 'made').mkdir(parents=True, exist_ok=True); (OUT / 'pages').mkdir(exist_ok=True); took = {}
     def timed(name, f, *a):
         t = time.time(); f(*a); took[name] = round(time.time() - t, 2); print(f'{name:22} {took[name]:6.1f} s', flush=True)
     for key in keys or PLACES:
         split(key)
-        if what in ('work', 'city'): timed(f'{key} line work', work, key); timed(f'{key} close line work', work, key, True)
+        if what in ('work', 'city'): timed(f'{key} line work', work, key)
+        if what in ('work', 'city') and close: timed(f'{key} close line work', work, key, True)
         if what == 'city':
             for i, y in enumerate((0, *YEARS)):
                 if not only or i in only: timed(f'{key}-{i:02d}', flood, key, y)
-            if not only or 10 in only: timed(f'{key}-10', flood, key, 100, True)
+            if close and (not only or 10 in only): timed(f'{key}-10', flood, key, 100, True)
             if not only or 11 in only: timed(f'{key}-11', past, key)
     return took
 

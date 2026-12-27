@@ -38,11 +38,11 @@ def main():
         for i, f in enumerate(l, 1): ids.append(f['geoid']); homes.append(f['hu100'] or 0); land.append(f['arealand'] or 0); g = ogr.Feature(t.GetLayerDefn()); g.SetGeometry(f.GetGeometryRef()); g['n'] = i; t.CreateFeature(g)
         f = g = None; gdal.RasterizeLayer(m, [1], t, options=['ATTRIBUTE=n']); block = m.ReadAsArray(); cells = np.bincount(block.ravel(), minlength=len(ids) + 1)[1:]; count = dict.fromkeys(ids, 0)
         for b, *_ in json.loads((W / 'print' / f'claims-{key}.json').read_text()): count[b] += 1
-        homes, land, n = np.array(homes, float), np.array(land, float), np.array([count[i] for i in ids], float); use = (homes >= 50) & (cells * 25 > 0.8 * land); rate = 100 * n / np.maximum(homes, 1); out['blocks'] = int(use.sum()); out['with'] = int((n[use] > 0).sum())
+        homes, land, n = np.array(homes, float), np.array(land, float), np.array([count[i] for i in ids], float); use = (homes >= 50) & (cells * PLACES[key].cell ** 2 > 0.8 * land); rate = 100 * n / np.maximum(homes, 1); out['blocks'] = int(use.sum()); out['with'] = int((n[use] > 0).sum())
         def claims(name, wet): share = np.bincount(block.ravel(), wet.ravel(), minlength=len(ids) + 1)[1:] / np.maximum(cells, 1); w = share > 0.01; out['claims'][name] = dict(rho=rho(share[use], rate[use]), inside=float(n[use & w].sum()), all=float(n[use].sum()), homes=float(homes[use & w].sum()), homes_all=float(homes[use].sum())); out.setdefault('share', {})[name] = [round(float(q), 4) for q in share[use]]
         out['rate'] = [round(float(q), 3) for q in rate[use]]; claims('FEMA', (zone == 1))
         for kind, year in RUNS:
-            a = atlas.depth(key, year)[0] if kind == 'raw' else flood(key, kind, year)[0]; yes = (zone == 1) | ((zone == 2) & (year == 500)); wet = a > 0; hit, false, miss = (float((q & known).sum() * 25e-6) for q in (wet & yes, wet & ~yes, ~wet & yes)); out['score'][f'{kind}{year}'] = dict(hit=hit, false=false, miss=miss)
+            a = atlas.depth(key, year)[0] if kind == 'raw' else flood(key, kind, year)[0]; yes = (zone == 1) | ((zone == 2) & (year == 500)); wet = a > 0; hit, false, miss = (float((q & known).sum() * PLACES[key].cell ** 2 * 1e-6) for q in (wet & yes, wet & ~yes, ~wet & yes)); out['score'][f'{kind}{year}'] = dict(hit=hit, false=false, miss=miss)
             if year == 100: claims(kind, wet)
             print(f'{key:11} {kind}{year:<5} overlap {hit / (hit + false + miss):.2f}  found {hit / (hit + miss):.0%}' + (f'  claims link {out["claims"][kind]["rho"]}' if year == 100 else ''), flush=True)
         (W / 'study' / f'watershed-{key}.json').write_text(json.dumps(out))

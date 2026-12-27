@@ -51,12 +51,23 @@ def base(key):
         os.rename(str(out) + '.part', out); print(key, service, out.stat().st_size >> 20, 'MB')
 
 
+def curves(folder):
+    """NOAA's rating curves without the few broken ones: some small streams carry almost nothing even 83 ft deep, and would drown their valley in any flood."""
+    from plugins.hand_modeler import model
+    tab = model.ratings(folder)
+    for r in tab.values():
+        for i, (s, q) in r.curve.items():
+            if s.max() > 20 and not np.nanmax(np.where(np.isfinite(q), q, 0)) >= 20: r.lake.add(i)      # as with a reservoir: not modeled
+    return tab
+
+
 def depth(key, years):
     """Feet of water, the deepest of the watersheds that meet here."""
-    p = PLACES[key]; best = None
-    for h in p.hucs:
-        d = gdal.Open(str(D / f'{key}-{h}-{years}.tif')); b = d.GetRasterBand(1); a = b.ReadAsArray().astype(np.float32); n = b.GetNoDataValue()
-        a[~np.isfinite(a) | (a <= 0) | (a == n if n is not None else False)] = 0; best = a if best is None else np.maximum(best, a); at = d.GetGeoTransform(), d.GetProjection(); b = d = None
+    p = PLACES[key]; best = None; joined = (D / f'{key}-all-{years}.tif').exists()             # research/metro.py puts the watersheds of a large area together
+    for h in ('all',) if joined else p.hucs:
+        d = gdal.Open(str(D / f'{key}-{h}-{years}.tif')); b = d.GetRasterBand(1); g = d.GetGeoTransform(); f = round(p.cell / g[1]); a = b.ReadAsArray(buf_xsize=d.RasterXSize // f, buf_ysize=d.RasterYSize // f).astype(np.float32); n = b.GetNoDataValue()
+        a[~np.isfinite(a) | (a <= 0) | (a == n if n is not None else False)] = 0; best = a if best is None else np.maximum(best, a); at = (g[0], g[1] * f, 0, g[3], 0, g[5] * f), d.GetProjection(); b = d = None
+    if joined: return best * np.float32(FT), at
     mask = lake(key, at, best.shape)
     if mask is not None: best[mask] = 0
     return best * np.float32(FT), at
@@ -74,6 +85,13 @@ def lake(key, at, shape):
             if len(json.loads(data).get('features', [])): break
         gdal.FileFromMemBuffer('/vsimem/lake.json', data.encode()); gdal.VectorTranslate(str(out), '/vsimem/lake.json', format='GPKG', layerName='lake', dstSRS=f'EPSG:{PLACES[key].epsg}').Close()
     m = gdal.GetDriverByName('MEM').Create('', shape[1], shape[0], 1, gdal.GDT_Byte); m.SetGeoTransform(at[0]); m.SetProjection(at[1]); v = gdal.OpenEx(str(out)); gdal.RasterizeLayer(m, [1], v.GetLayer(0), burn_values=[1]); return m.ReadAsArray() > 0
+
+
+def steps(a, limits):
+    """Which class each cell is in, one byte a cell, a strip at a time: a whole region would not fit otherwise."""
+    out = np.zeros(a.shape, np.uint8)
+    for r in range(0, a.shape[0], 1024): out[r:r + 1024] = np.digitize(a[r:r + 1024], limits)
+    return out
 
 
 def write(path, a, at, none=0):
@@ -127,7 +145,7 @@ def layers(key, style, years, made, seen):
     return out, legend, area, deepest
 
 
-def miles(a): return f'{a:,.1f} mi²' if a >= 1 else f'{a:.2f} mi²'
+def miles(a): return f'{a:,.0f} mi²' if a >= 1000 else f'{a:,.1f} mi²' if a >= 1 else f'{a:.2f} mi²'
 
 
 def covered(a, at, seen):
@@ -138,7 +156,7 @@ def covered(a, at, seen):
 
 def past_curve(key, years):
     """Does a river on the map carry more than NOAA's rating curve covers? Its depth then stops at the end of the curve, 83 ft. Needs research/reaches.py (PART=0.05)."""
-    f = W / 'study' / f'part-{key}.json'; flows = {int(k): v for k, v in json.loads((D / f'flows-{key}.json').read_text()).items()}
+    f = W / 'study' / f'ends-{key}.json'; f = f if f.exists() else W / 'study' / f'part-{key}.json'; flows = {int(k): v for k, v in json.loads((D / f'flows-{key}.json').read_text()).items()}
     return f.exists() and any(flows[x['feature']][YEARS.index(years)] >= max(x['qs']) for x in json.loads(f.read_text()))
 
 

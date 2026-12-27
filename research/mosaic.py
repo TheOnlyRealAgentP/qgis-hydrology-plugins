@@ -24,7 +24,7 @@ from reaches import zones                                                       
 gdal.UseExceptions(); factor = json.loads((W / 'study' / 'factors.json').read_text()); down = {int(k): v for k, v in json.loads((W / 'study' / 'topology.json').read_text()).items()}
 
 
-def grid(key, src): return gdal.Warp('', src, format='MEM', dstSRS=f'EPSG:{PLACES[key].epsg}', outputBounds=box(PLACES[key]), xRes=5, yRes=5, resampleAlg='near', multithread=True)
+def grid(key, src): return gdal.Warp('', src, format='MEM', dstSRS=f'EPSG:{PLACES[key].epsg}', outputBounds=box(PLACES[key]), xRes=PLACES[key].cell, yRes=PLACES[key].cell, resampleAlg='near', multithread=True)
 
 
 def flood(key, kind, year):
@@ -32,7 +32,7 @@ def flood(key, kind, year):
     out = D / f'{key}-{kind}{year}.tif'; p = PLACES[key]; flows = {int(k): v for k, v in json.loads((D / f'flows-{key}.json').read_text()).items()}; best = None
     if out.exists() and out.stat().st_mtime > max((W / 'study' / 'factors.json').stat().st_mtime, (D / f'flows-{key}.json').stat().st_mtime): d = gdal.Open(str(out)); return d.ReadAsArray(), (d.GetGeoTransform(), d.GetProjection())
     for huc in p.hucs:
-        root = str(D / 'huc' / huc); tab = model.ratings(root); ids = [i for i in model.features(tab) if i in flows]
+        root = str(D / 'huc' / huc); tab = atlas.curves(root); ids = [i for i in model.features(tab) if i in flows]
         for name, r in tab.items():
             for i, f in factor[key].get(f'{huc} {name}', {}).items():
                 m = f.get(kind)
@@ -64,9 +64,9 @@ def main():
     for key in sys.argv[1:] or PLACES:
         if not factor.get(key): print('no factors for', key); continue
         raw100, at = atlas.depth(key, 100); raw500, _ = atlas.depth(key, 500); zone, fine = zones(key, at[0], raw100.shape, at[1]); atlas.write(D / f'{key}-fema.tif', np.where((zone == 1) & (fine == 0), 4, zone).astype(np.uint8), at)      # 4: a rough zone without a study
-        out, (side, has) = {}, near(key, zone.shape); known = (zone > 0) & ~((zone == 1) & (fine == 0))
+        area = PLACES[key].cell ** 2 * 1e-6; out, (side, has) = {}, near(key, zone.shape); known = (zone > 0) & ~((zone == 1) & (fine == 0))
         for name, a, year in (('raw100', raw100, 100), ('rule100', flood(key, 'rule', 100)[0], 100), ('own100', flood(key, 'own', 100)[0], 100), ('raw500', raw500, 500), ('own500', flood(key, 'own', 500)[0], 500), ('zone100 as 500', (zone == 1) * 1.0, 500)):
-            yes = (zone == 1) | ((zone == 2) & (year == 500)); wet = a > 0; hit, false, miss = (float((m & known).sum() * 25e-6) for m in (wet & yes, wet & ~yes, ~wet & yes)); out[name] = dict(hit=hit, false=false, miss=miss, miss_near=float((~wet & yes & known & side & has).sum() * 25e-6), miss_gone=float((~wet & yes & known & ~has).sum() * 25e-6), yes_near=float((yes & known & side).sum() * 25e-6)); print(f'{key:11} {name:15} overlap {hit / (hit + false + miss):.2f}  found {hit / (hit + miss):.0%}  false {false / max(hit + false, 1e-9):.0%}', flush=True)
+            yes = (zone == 1) | ((zone == 2) & (year == 500)); wet = a > 0; hit, false, miss = (float((m & known).sum() * area) for m in (wet & yes, wet & ~yes, ~wet & yes)); out[name] = dict(hit=hit, false=false, miss=miss, miss_near=float((~wet & yes & known & side & has).sum() * area), miss_gone=float((~wet & yes & known & ~has).sum() * area), yes_near=float((yes & known & side).sum() * area)); print(f'{key:11} {name:15} overlap {hit / (hit + false + miss):.2f}  found {hit / (hit + miss):.0%}  false {false / max(hit + false, 1e-9):.0%}', flush=True)
         out['has two'] = bool((zone == 2).any()); (W / 'study' / f'mosaic-{key}.json').write_text(json.dumps(out))
     sys.stdout.flush(); os._exit(0)
 
