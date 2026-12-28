@@ -17,8 +17,8 @@ def make(say, out):
     shade, cont = terrain(DATA / 'dem_3m.tif', 'gays_mills'); osm(DATA / 'osm.json', DATA / 'gays_mills.gpkg', 26915)
     # the flood: NOAA HAND for the whole watershed, then the map's part of it in feet
     flows = {int(r['feature_id']): float(r['discharge']) for r in csv.DictReader(open(DATA / 'RP100YR_07070006.csv'))}
-    huc, used = model.noaa_depth(HERE.parent / 'testdata/07070006', flows); say(f'{used} branches')
-    d = raster.match(huc, dem.like(dem.array)); d.array *= np.float32(FT)
+    whole = DATA / 'depth100_whole.tif'; model.noaa_flood(HERE.parent / 'testdata/07070006', whole, flows, say=say)
+    d = raster.match(raster.read(whole), dem.like(dem.array)); d.array *= np.float32(FT)
     raster.write(DATA / 'depth100_ft.tif', d, 'Depth (ft)')
     ds = ogr.Open(str(DATA / 'gays_mills.gpkg'), 1); b = ds.GetLayer('buildings')
     if b.FindFieldIndex('depth', 1) < 0:
